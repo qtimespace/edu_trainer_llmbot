@@ -16,24 +16,28 @@ class Lesson:
     prep_status: str
     prep_error: str
     group_id: str = ""
+    course_lesson: int | None = None  # номер урока в курсе группы math
 
 
 def _lesson(r) -> Lesson:
-    return Lesson(str(r.id), r.title, r.description, r.position, r.prep_status, r.prep_error, str(r.group_id))
+    return Lesson(str(r.id), r.title, r.description, r.position, r.prep_status, r.prep_error, str(r.group_id), r.course_lesson)
 
 
 class LessonStore:
     def __init__(self, engine: Engine):
         self._engine = engine
 
-    def create(self, title: str, description: str) -> Lesson:
+    def create(self, title: str, description: str, course_lesson: int | None = None,
+               position: int | None = None) -> Lesson:
         group = GroupStore(self._engine).current()
         if group is None:
             raise KeyError("сначала создайте группу")
         with self._engine.begin() as c:
-            r = c.execute(text("""INSERT INTO lessons (group_id, title, description, position)
-                                  VALUES (:g, :t, :d, (SELECT COALESCE(max(position), 0) + 1 FROM lessons))
-                                  RETURNING *"""), {"g": group.id, "t": title, "d": description}).first()
+            r = c.execute(text("""INSERT INTO lessons (group_id, title, description, position, course_lesson)
+                                  VALUES (:g, :t, :d, COALESCE(:pos, (SELECT COALESCE(max(position), 0) + 1 FROM lessons)),
+                                          :cl)
+                                  RETURNING *"""), {"g": group.id, "t": title, "d": description, "cl": course_lesson,
+                                                     "pos": position}).first()
         return _lesson(r)
 
     def update(self, lesson_id: str, title: str | None = None, description: str | None = None) -> Lesson | None:

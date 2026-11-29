@@ -12,6 +12,8 @@ from trainer.accounts.models import Account
 from trainer.accounts.store import AccountStore
 
 MIN_SIZE, MAX_SIZE = 2, 5
+SUBJECTS = ("it", "math")
+DEFAULT_COURSE = {"math": "math8"}
 HOME_SLOTS = 10  # домов на сервере: deploy.sh (HOME_SLOTS) и тома API в docker-compose.yml — столько же
 # учебный пароль ssh-урока: три простых слова — ребёнку легко набрать
 _WORDS = ("kot", "les", "dom", "mir", "sok", "nos", "luk", "mak", "rak", "dub", "pol", "sol", "gol", "ris", "tok",
@@ -35,6 +37,13 @@ class Group:
     id: str
     name: str
     size: int
+    subject: str = "it"  # it — Linux и программирование (песочница), math — курс с тренажёром задач, без песочницы
+    course: str | None = None
+    mastery_streak: int = 10
+
+
+def _group(r) -> Group:
+    return Group(str(r.id), r.name, r.size, r.subject, r.course, r.mastery_streak)
 
 
 @dataclass(frozen=True)
@@ -49,7 +58,7 @@ class Student:
     site_dir: str | None = None
     site_published: bool = False
     group_id: str = ""
-    home_slot: int = 0
+    home_slot: int | None = None  # у учеников группы math дома нет
 
 
 def lesson_password() -> str:
@@ -78,11 +87,21 @@ class GroupStore:
         """Активная группа преподавателя — последняя созданная или выбранная."""
         with self._engine.connect() as c:
             r = c.execute(text("SELECT * FROM groups ORDER BY active_at DESC NULLS LAST, created_at DESC LIMIT 1")).first()
-        return Group(str(r.id), r.name, r.size) if r else None
+        return _group(r) if r else None
 
     def groups(self) -> list[Group]:
         with self._engine.connect() as c:
-            return [Group(str(r.id), r.name, r.size) for r in c.execute(text("SELECT * FROM groups ORDER BY created_at"))]
+            return [_group(r) for r in c.execute(text("SELECT * FROM groups ORDER BY created_at"))]
+
+    def group_of(self, account_id: str) -> Group | None:
+        """Группа ученика — какая бы ни была активной у преподавателя."""
+        from trainer.accounts.store import is_uuid
+        if not is_uuid(account_id):
+            return None
+        with self._engine.connect() as c:
+            r = c.execute(text("""SELECT g.* FROM groups g JOIN group_students gs ON gs.group_id = g.id
+                                  WHERE gs.account_id = CAST(:a AS uuid)"""), {"a": account_id}).first()
+        return _group(r) if r else None
 
     def activate(self, group_id: str) -> Group | None:
         from trainer.accounts.store import is_uuid
@@ -91,14 +110,18 @@ class GroupStore:
         with self._engine.begin() as c:
             r = c.execute(text("UPDATE groups SET active_at = clock_timestamp() WHERE id = CAST(:i AS uuid) RETURNING *"),
                           {"i": group_id}).first()
-        return Group(str(r.id), r.name, r.size) if r else None
+        return _group(r) if r else None
 
-    def create(self, name: str, size: int) -> Group:
-        """Новая группа сразу становится активной."""
+    def create(self, name: str, size: int, subject: str = "it", course: str | None = None) -> Group:
+        """Новая группа сразу становится активной. У группы math по умолчанию — курс math8."""
+        if subject not in SUBJECTS:
+            raise ValueError(f"неизвестная тематика {subject!r}")
+        course = course or DEFAULT_COURSE.get(subject)
         with self._engine.begin() as c:
-            r = c.execute(text("INSERT INTO groups (name, size, active_at) VALUES (:n, :s, clock_timestamp()) RETURNING *"),
-                          {"n": name, "s": size}).first()
-        return Group(str(r.id), r.name, r.size)
+            r = c.execute(text("""INSERT INTO groups (name, size, active_at, subject, course)
+                                  VALUES (:n, :s, clock_timestamp(), :subj, :c) RETURNING *"""),
+                          {"n": name, "s": size, "subj": subject, "c": course}).first()
+        return _group(r)
 
     def resize(self, size: int, name: str | None = None) -> Group:
         group = self.current()
@@ -109,7 +132,7 @@ class GroupStore:
         with self._engine.begin() as c:
             r = c.execute(text("UPDATE groups SET size = :s, name = COALESCE(:n, name) WHERE id = :i RETURNING *"),
                           {"s": size, "n": name, "i": group.id}).first()
-        return Group(str(r.id), r.name, r.size)
+        return _group(r)
 
     def add_student(self, login: str, name: str, note: str = "") -> tuple[Account, str]:
         group = self.current()
@@ -119,11 +142,13 @@ class GroupStore:
         free = [s for s in range(1, group.size + 1) if s not in taken]
         if not free:
             raise GroupFull("все места заняты")
-        with self._engine.connect() as c:
-            used = {r.home_slot for r in c.execute(text("SELECT home_slot FROM group_students"))}
-        homes = [h for h in range(1, HOME_SLOTS + 1) if h not in used]
-        if not homes:
-            raise HomesFull(f"на сервере нет свободного дома для ученика (всего {HOME_SLOTS})")
+        homes: list[int | None] = [None]  # группе math песочница не нужна — и дом тоже
+        if group.subject == "it":
+            with self._engine.connect() as c:
+                used = {r.home_slot for r in c.execute(text("SELECT home_slot FROM group_students"))}
+            homes = [h for h in range(1, HOME_SLOTS + 1) if h not in used]
+            if not homes:
+                raise HomesFull(f"на сервере нет свободного дома для ученика (всего {HOME_SLOTS})")
         password = login_password()
         account = AccountStore(self._engine).create_account(login, password, name=name, role="student")
         with self._engine.begin() as c:

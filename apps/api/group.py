@@ -2,6 +2,8 @@
 from dataclasses import asdict
 
 from fastapi import APIRouter, Depends, HTTPException
+from typing import Literal
+
 from pydantic import BaseModel, Field
 from sqlalchemy import Engine
 
@@ -19,6 +21,7 @@ router = APIRouter(prefix="/group", dependencies=[Depends(teacher_dep)])
 class GroupBody(BaseModel):
     name: str = Field(min_length=1, max_length=100)
     size: int = Field(ge=MIN_SIZE, le=MAX_SIZE)
+    subject: Literal["it", "math"] = "it"
 
 
 class ResizeBody(BaseModel):
@@ -56,7 +59,7 @@ def get_group(engine: Engine = Depends(engine_dep)) -> dict:
 @router.post("")
 def create_group(body: GroupBody, engine: Engine = Depends(engine_dep)) -> dict:
     """Новая группа — сразу активная: дальше ученики и уроки добавляются в неё."""
-    return asdict(GroupStore(engine).create(body.name, body.size))
+    return asdict(GroupStore(engine).create(body.name, body.size, subject=body.subject))
 
 
 @router.post("/{group_id}/activate")
