@@ -1,0 +1,106 @@
+import time
+
+import pytest
+
+from trainer.maths.answers import Answer, check, parse_number
+
+
+@pytest.mark.parametrize("raw", ["3/2", "1,5", "1.5", "1 1/2", " 1,50 "])
+def test_number_forms_are_equal(raw):
+    assert check(Answer(kind="number", value="3/2"), raw).status == "right"
+
+
+def test_number_minus_signs():
+    assert check(Answer(kind="number", value="-13"), "−13").status == "right"
+
+
+def test_number_units_and_degrees():
+    a = Answer(kind="number", value="120", units=["°", "градусов"])
+    assert check(a, "120°").status == "right"
+    assert check(a, "120 градусов").status == "right"
+
+
+def test_number_wrong():
+    assert check(Answer(kind="number", value="-5"), "5").status == "wrong"
+
+
+def test_number_garbage_is_unclear():
+    assert check(Answer(kind="number", value="5"), "пять").status == "unclear"
+
+
+def test_expr_equivalent():
+    assert check(Answer(kind="expr", value="7-x", vars=["x"]), "−x + 7").status == "right"
+
+
+def test_expr_implicit_mult():
+    assert check(Answer(kind="expr", value="3*a-12", vars=["a"]), "3a − 12").status == "right"
+
+
+def test_expr_wrong():
+    assert check(Answer(kind="expr", value="3*a-12", vars=["a"]), "3a − 4").status == "wrong"
+
+
+def test_expr_expanded_rejects_brackets():
+    a = Answer(kind="expr", value="3*a-12", vars=["a"], form="expanded")
+    assert check(a, "3(a-4)").status == "form"
+    assert check(a, "3a-4a+a-12+3a").status == "form"  # подобные не приведены
+    assert check(a, "-12 + 3a").status == "right"
+
+
+def test_expr_unknown_variable_is_unclear():
+    assert check(Answer(kind="expr", value="x+1", vars=["x"]), "y+1").status == "unclear"
+
+
+def test_choice_letter_or_text():
+    a = Answer(kind="choice", value="Б", choices=["−7", "−3", "−10", "−12"])
+    assert check(a, "б").status == "right"
+    assert check(a, "-3").status == "right"
+    assert check(a, "А").status == "wrong"
+
+
+def test_word_normalized():
+    assert check(Answer(kind="word", value="острый", words=["острый"]), " Острый ").status == "right"
+
+
+def test_word_yo_and_synonyms():
+    a = Answer(kind="word", value="нет решений", words=["нет решений", "нет корней"])
+    assert check(a, "НЕТ КОРНЕЙ").status == "right"
+    assert check(Answer(kind="word", value="ещё", words=["ещё"]), "еще").status == "right"
+
+
+def test_tuple_point():
+    assert check(Answer(kind="tuple", value="2;-3"), "(2; −3)").status == "right"
+
+
+def test_tuple_point_order_matters():
+    assert check(Answer(kind="tuple", value="2;-3"), "(-3; 2)").status == "wrong"
+
+
+def test_tuple_roots_any_order():
+    assert check(Answer(kind="tuple", value="2;-3", ordered=False), "-3; 2").status == "right"
+
+
+def test_tuple_with_fraction_commas():
+    assert check(Answer(kind="tuple", value="1/2;3"), "(0,5; 3)").status == "right"
+
+
+@pytest.mark.parametrize("raw", ["2**99999999", "9^9^9", "x^100", "__import__('os')", "x" * 5000, "", "1/0",
+                                 "lambda: 1", "x.__class__"])
+def test_hostile_input_is_unclear_fast(raw):
+    t = time.monotonic()
+    assert check(Answer(kind="expr", value="x", vars=["x"]), raw).status == "unclear"
+    assert time.monotonic() - t < 2
+
+
+def test_hostile_number_input():
+    assert check(Answer(kind="number", value="1"), "9^9^9").status == "unclear"
+
+
+def test_hints():
+    assert "упрости" in check(Answer(kind="expr", value="3*a", vars=["a"], form="expanded"), "a+a+a").hint
+    assert check(Answer(kind="number", value="1"), "абв").hint
+
+
+def test_parse_number():
+    assert parse_number("1,25") == parse_number("5/4")
+    assert parse_number("abc") is None
