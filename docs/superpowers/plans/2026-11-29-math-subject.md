@@ -92,8 +92,9 @@ def test_hostile_input_is_unclear_fast(raw):
 **Interfaces:**
 - Consumes: `Answer`, `check`, `parse_number` (Task 1).
 - Produces:
-  - `Problem` (pydantic): `id: str`, `topic: str`, `text: str`, `answer: Answer`, `calc: str = ""`, `source: Literal["file","methodist"]`.
-  - `Topic`: `key: str`, `title: str`, `grade: int`, `prereqs: list[str]`, `explanation: str`.
+  - `Figure` (pydantic): `points: dict[str, tuple[float, float]]`, `segments: list[tuple[str, str]] = []`, `labels: dict[str, str] = {}` (ключ — «AB» для отрезка), `angles: list[FigAngle] = []` (`at`, `a`, `b`: имена точек, `label: str = ""`, `right: bool = False`), `show_points: bool = True`. Все имена в `segments`/`labels`/`angles` — из `points` (проверяет `validate`).
+  - `Problem` (pydantic): `id: str`, `topic: str`, `text: str`, `answer: Answer`, `calc: str = ""`, `source: Literal["file","methodist"]`, `figure: Figure | None = None`.
+  - `Topic`: `key: str`, `title: str`, `grade: int`, `prereqs: list[str]`, `explanation: str` (может содержать `[[figure:<ключ>]]`), `figures: dict[str, Figure] = {}`.
   - `CourseLesson`: `n: int`, `title: str`, `part: int`, `goal: str`, `topics: list[str]`, `review: bool = False`, `final: bool = False` (урок 12).
   - `Course`: `key`, `title`, `lessons`, `topics: dict[str, Topic]`, `problems: list[Problem]`; методы `problems_for(topic) -> list[Problem]`, `problem(id) -> Problem | None`, `lesson(n) -> CourseLesson | None`, `pool_topics(lesson_ns: list[int]) -> set[str]` (темы уроков + все опоры, транзитивно).
   - `load_course(key: str) -> Course` (кэш, читает `courses/<key>.json`), `validate(course: Course) -> list[str]` (список ошибок).
@@ -116,7 +117,7 @@ def test_build_is_reproducible(): # запуск build.py в tmp даёт тот
 ```
 
 - [ ] **Step 2:** тест → FAIL.
-- [ ] **Step 3:** `course.py` и `build.py`. Исходник `source.yaml`: уроки 1–12 по плану документа (названия как в таблице «Часть 1»), для уроков 1, 2, 3, 9 — мелкие темы, объяснения (теория и разобранные примеры из документа, простым языком, по шагам), все задачи из документа (самостоятельная, тест как `choice`, домашнее) c `source: file`. Генераторы в `build.py` — функция на тему `gen_<topic>(rng) -> (text, Answer, calc)`, `random.Random(<зерно>)`, добивают до 30 задач на тему, без повторов текста; ответ задачи из генератора — из `calc` через sympy. Урок 9 «Углы и параллельные прямые» — материал урока «Углы и прямые» документа (виды углов — `word`, смежные/вертикальные — `number` с единицами «°»). Уроки 4–8, 10–12 в этой задаче — только заголовки без тем (тест `validate` разрешает урок без тем, если `review: true` и урок помечен `draft: true`; Task 3 их наполнит). JSON — `ensure_ascii=False, indent=1, sort_keys=True`.
+- [ ] **Step 3:** `course.py` и `build.py`. Исходник `source.yaml`: уроки 1–12 по плану документа (названия как в таблице «Часть 1»), для уроков 1, 2, 3, 9 — мелкие темы, объяснения (теория и разобранные примеры из документа, простым языком, по шагам), все задачи из документа (самостоятельная, тест как `choice`, домашнее) c `source: file`. Генераторы в `build.py` — функция на тему `gen_<topic>(rng) -> (text, Answer, calc)`, `random.Random(<зерно>)`, добивают до 30 задач на тему, без повторов текста; ответ задачи из генератора — из `calc` через sympy. Урок 9 «Углы и параллельные прямые» — материал урока «Углы и прямые» документа (виды углов — `word`, смежные/вертикальные — `number` с единицами «°»); текстовые рисунки углов заменяются на `figure` (в объяснении — `[[figure:…]]`, у геометрических задач генератора — свой чертёж с подписями). `validate` также проверяет: каждая метка `[[figure:k]]` есть в `figures` темы, имена точек чертежа существуют. Уроки 4–8, 10–12 в этой задаче — только заголовки без тем (тест `validate` разрешает урок без тем, если `review: true` и урок помечен `draft: true`; Task 3 их наполнит). JSON — `ensure_ascii=False, indent=1, sort_keys=True`.
 - [ ] **Step 4:** тест → PASS.
 - [ ] **Step 5:** commit `feat(maths): course format and math8 lessons 1, 2, 3, 9 with verified problem bank`.
 
@@ -199,7 +200,8 @@ def test_build_is_reproducible(): # запуск build.py в tmp даёт тот
 - Consumes: `Trainer` (Task 5), `flow_for` (Task 6), `JobStore`, `MessageStore`, `build_gateway`.
 - Produces:
   - Ученик (свои задания, не `draft`, иначе 404):
-    - `GET /me/tasks/{id}/math` → `{"problem": {"id","text","kind","choices"}, "topics": [{"key","title","streak","mastered"}], "need": int, "explanation": [{"key","title","text"}], "final": bool}` — без `answer`/`calc`;
+    - `PUT /me/tasks/{id}/math/scratch {"text": str ≤ 4000}` — черновик текущей задачи (`math_current.scratch TEXT`, добавить в миграцию Task 4); не проверяется; тьютор видит его в `math_turn` («Черновик ученика: …»);
+    - `GET /me/tasks/{id}/math` → `{"problem": {"id","text","kind","choices","figure"}, "scratch": str, "topics": [{"key","title","streak","mastered"}], "need": int, "explanation": [{"key","title","text"}], "final": bool}` — без `answer`/`calc`;
     - `POST /me/tasks/{id}/math/answer {"answer": str ≤ 200}` → `{"status","hint","streak","mastered_now","task_done","problem"}` (`problem` — следующая при `right`); при учтённом `wrong` запускает ход тьютора (как `send` в `apps/api/tasks.py`: `_lock` + `run`);
     - `POST /me/tasks/{id}/math/next` → `{"problem": …}`;
     - `GET /me/math/progress` → `{"lessons": [{"n","title","topics":[…]}]}`.
@@ -214,7 +216,7 @@ def test_build_is_reproducible(): # запуск build.py в tmp даёт тот
 ### Task 8: Панель
 
 **Files:**
-- Create: `admin/lib/maths.ts` (+ `admin/lib/maths.test.ts`), `admin/components/MathTrainer.tsx`, `admin/components/Heatmap.tsx`
+- Create: `admin/lib/maths.ts` (+ `admin/lib/maths.test.ts`), `admin/components/MathTrainer.tsx`, `admin/components/Heatmap.tsx`, `admin/components/Figure.tsx` (SVG по `Figure`: точки с именами, отрезки, подписи у середины отрезка, дуга угла с подписью, квадратик прямого угла; масштаб под рамку; `admin/lib/figure.ts` — `fitBox(points)`, `arcPath(at,a,b,r)`, `splitFigureMarkers(text) -> (string | {figure:string})[]` с тестами), черновик под задачей (textarea, сохранение с задержкой)
 - Modify: `admin/components/CreateGroup.tsx` (поле «Тематика»: «Программирование и Linux» / «Математика»), `admin/app/(app)/room/tasks/[id]/page.tsx` (для `math` — `MathTrainer` вместо `Terminal`, без «Пересоздать мой сервер»), `admin/app/(app)/room/page.tsx` (для `math` — «Мои темы» с картой вместо строки про сайт; подсказка доски — «в «Готово» задание попадёт само»), `admin/app/(app)/lessons/page.tsx` (кнопка «Загрузить программу курса» для `math`; пометка «проверить преподавателю»), `admin/app/(app)/group/page.tsx` (карта группы для `math`), `admin/app/(app)/group/[id]/page.tsx` (для `math`: без «Консоли» и «Сайта», вкладка «Ответы»), `admin/lib/rooms.ts` / `admin/lib/group.ts` (типы `subject`).
 
 **Interfaces:**
