@@ -16,7 +16,6 @@ from pathlib import Path
 
 import sympy
 import yaml
-
 from trainer.maths.course import COURSES, Course, Problem, _problem_errors, validate
 
 HERE = Path(__file__).parent
@@ -309,7 +308,7 @@ def gen_l9_parallel(rng):
     P, Q = (0.0, 2.0), (-d[0] * k, 0.0)
     S, T = (P[0] + d[0], P[1] + d[1]), (Q[0] - d[0], Q[1] - d[1])
     lo, hi = min(P[0], Q[0], S[0], T[0]) - 1.5, max(P[0], Q[0], S[0], T[0]) + 1.5
-    r = lambda v: [round(v[0], 3), round(v[1], 3)]  # noqa: E731
+    r = lambda v: [round(v[0], 3), round(v[1], 3)]
     pts = {"A1": [round(lo, 3), 2], "A2": [round(hi, 3), 2], "B1": [round(lo, 3), 0], "B2": [round(hi, 3), 0],
            "P": r(P), "Q": r(Q), "S": r(S), "T": r(T)}
     fig = {"points": pts, "segments": [["A1", "A2"], ["B1", "B2"], ["S", "T"]], "show_points": False}
@@ -715,7 +714,7 @@ def gen_l11_criteria(rng):
     crit = rng.randrange(3)
     i = rng.randrange(3)
     j, k = (i + 1) % 3, (i + 2) % 3
-    s = lambda t, p, q: _v(t, p) + _v(t, q)  # noqa: E731
+    s = lambda t, p, q: _v(t, p) + _v(t, q)
     if crit == 0:
         facts = [f"{s(t1, i, j)} = {s(t2, i, j)}", f"{s(t1, i, k)} = {s(t2, i, k)}", f"∠{_v(t1, i)} = ∠{_v(t2, i)}"]
     elif crit == 1:

@@ -30,7 +30,7 @@ class SandboxManager:
 
     def _student(self, student_id: str):
         student = GroupStore(self._engine).student(student_id)
-        if student is None:
+        if student is None or student.home_slot is None:  # у учеников группы math песочницы нет
             raise NoSandbox(student_id)
         return student
 

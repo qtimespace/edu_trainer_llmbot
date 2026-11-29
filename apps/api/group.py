@@ -128,7 +128,8 @@ def site_url(settings: Settings, login: str) -> str:
 
 def _site(student, settings: Settings) -> dict:
     return {"site_dir": student.site_dir, "published": student.site_published,
-            "suggested": sites.suggest_dir(sites.home_of(settings.homes_dir, student.home_slot)),
+            "suggested": sites.suggest_dir(sites.home_of(settings.homes_dir, student.home_slot))
+            if student.home_slot is not None else None,
             "url": site_url(settings, student.login)}
 
 

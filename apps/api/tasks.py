@@ -6,7 +6,7 @@ from sqlalchemy import Engine
 from apps.api.auth import student_dep
 from apps.api.deps import engine_dep, providers_dep, runner_dep, settings_dep
 from apps.api.sandbox import manager_dep
-from trainer.curriculum.flow import FlowStore, agent_for
+from trainer.curriculum.flow import agent_for, flow_for, is_math_student
 from trainer.curriculum.tasks import TaskStore
 from trainer.llm_gateway.gateway import GatewayError
 from trainer.sandbox.manager import SandboxManager
@@ -50,7 +50,7 @@ class MessageBody(BaseModel):
 
 def _lock(engine: Engine, task, student_id: str) -> str:
     """Ход агента этапа: один на задание и один на ученика (параллельные ходы не превышают лимит расходов)."""
-    job = JobStore(engine).start(agent_for(task, FlowStore(engine).get(), tutor_keys(engine)), task_id=task.id,
+    job = JobStore(engine).start(agent_for(task, flow_for(engine, student_id), tutor_keys(engine)), task_id=task.id,
                                  student_id=student_id)
     if job is None:
         raise HTTPException(status_code=409, detail="агент ещё отвечает — подожди")
@@ -66,7 +66,7 @@ def start(task_id: str, who=Depends(student_dep), engine: Engine = Depends(engin
     if task.status != "todo":
         raise HTTPException(status_code=409, detail="задание уже начато")
     try:
-        move_task(LlmDeps(engine, settings, providers), manager, run, task, FlowStore(engine).get().first_work_stage(),
+        move_task(LlmDeps(engine, settings, providers), manager, run, task, flow_for(engine, who.id).first_work_stage(),
                   by_teacher=False)
     except MoveError as e:
         raise HTTPException(status_code=e.status, detail=e.detail) from e
@@ -90,7 +90,11 @@ def send(task_id: str, body: MessageBody, who=Depends(student_dep), engine: Engi
             JobStore(engine).finish(job, ok=False)
             raise HTTPException(status_code=409, detail="агент ещё отвечает — подожди") from e
     MessageStore(engine).add(task_id, "student", body.text.strip())
-    run(tutor_turn, LlmDeps(engine, settings, providers), manager, task.id, who.id, job)
+    if is_math_student(engine, who.id):  # у математики — свой тьютор без песочницы
+        from trainer.maths.tutor import math_turn
+        run(math_turn, LlmDeps(engine, settings, providers), task.id, who.id, job)
+    else:
+        run(tutor_turn, LlmDeps(engine, settings, providers), manager, task.id, who.id, job)
     return {"status": "running"}
 
 

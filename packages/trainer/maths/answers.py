@@ -10,8 +10,12 @@ from typing import Literal
 
 import sympy
 from pydantic import BaseModel
-from sympy.parsing.sympy_parser import (convert_xor, implicit_multiplication_application, parse_expr,
-                                        standard_transformations)
+from sympy.parsing.sympy_parser import (
+    convert_xor,
+    implicit_multiplication_application,
+    parse_expr,
+    standard_transformations,
+)
 
 MAX_INPUT = 100
 MAX_DIGITS = 15

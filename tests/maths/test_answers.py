@@ -1,7 +1,6 @@
 import time
 
 import pytest
-
 from trainer.maths.answers import Answer, check, parse_number
 
 

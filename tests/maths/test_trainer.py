@@ -4,7 +4,6 @@ import threading
 from collections import Counter
 
 import pytest
-
 from trainer.agents.seed import seed_agents
 from trainer.agents.store import AgentStore
 from trainer.classroom.groups import GroupStore

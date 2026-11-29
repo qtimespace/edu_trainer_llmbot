@@ -33,6 +33,8 @@ def site_root(login: str) -> Response:
 def site_file(login: str, path: str, engine: Engine = Depends(engine_dep),
               settings: Settings = Depends(settings_dep)) -> Response:
     student = GroupStore(engine).student_by_login(login)
+    if student is not None and student.home_slot is None:  # у учеников группы math дома (и сайта) нет
+        student = None
     if student is None or not student.site_published or not student.site_dir:
         return _not_found()
     found = sites.read(sites.home_of(settings.homes_dir, student.home_slot), student.site_dir, path)

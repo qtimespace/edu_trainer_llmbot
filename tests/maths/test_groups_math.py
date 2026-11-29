@@ -1,12 +1,12 @@
 """Тематика группы: math — свой курс, ученикам не выдаётся дом (песочница не нужна)."""
 import pytest
 from fastapi.testclient import TestClient
-
-from apps.api.main import app
-from tests.helpers import PASS, login
 from trainer.accounts.store import AccountStore
 from trainer.classroom.groups import GroupStore
 from trainer.curriculum.lessons import LessonStore
+
+from apps.api.main import app
+from tests.helpers import PASS, login
 
 
 @pytest.fixture
@@ -29,7 +29,7 @@ def test_existing_style_group_is_it(engine):
 
 
 def test_math_student_gets_no_home_and_homes_stay_free(engine, monkeypatch):
-    import trainer.classroom.groups as groups
+    from trainer.classroom import groups
     monkeypatch.setattr(groups, "HOME_SLOTS", 1)
     store = GroupStore(engine)
     store.create("Linux", 2)

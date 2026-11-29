@@ -1,14 +1,14 @@
 """Уроки группы math: программа курса загружается уроками, черновики — без модели, доска из трёх колонок."""
 import pytest
 from fastapi.testclient import TestClient
-
-from apps.api.main import app
-from tests.fakes import add_model, install_fake_llm
-from tests.helpers import PASS, login
 from trainer.accounts.store import AccountStore
 from trainer.agents.seed import seed_agents
 from trainer.agents.store import AgentStore
 from trainer.curriculum.tasks import TaskStore
+
+from apps.api.main import app
+from tests.fakes import add_model, install_fake_llm
+from tests.helpers import PASS, login
 
 
 @pytest.fixture

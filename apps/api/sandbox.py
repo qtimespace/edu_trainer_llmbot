@@ -32,10 +32,14 @@ def manager_dep(engine: Engine = Depends(engine_dep), settings: Settings = Depen
 
 
 @router.post("/me/sandbox/reset", status_code=204)
-def reset_mine(who=Depends(student_dep), manager: SandboxManager = Depends(manager_dep)) -> None:
+def reset_mine(who=Depends(student_dep), manager: SandboxManager = Depends(manager_dep),
+               engine: Engine = Depends(engine_dep)) -> None:
     try:
         manager.reset(who.id)
     except NoSandbox as e:
+        from trainer.classroom.groups import GroupStore
+        if GroupStore(engine).student(who.id) is not None:
+            raise HTTPException(status_code=409, detail="у твоей группы нет сервера") from e
         raise HTTPException(status_code=404, detail="вы не в группе") from e
 
 

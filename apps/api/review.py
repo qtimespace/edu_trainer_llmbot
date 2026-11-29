@@ -10,7 +10,7 @@ from apps.api.deps import engine_dep, providers_dep, settings_dep
 from apps.api.sandbox import manager_dep
 from trainer.curriculum.tasks import TaskStore
 from trainer.llm_gateway.gateway import GatewayError
-from trainer.sandbox.manager import SandboxManager
+from trainer.sandbox.manager import NoSandbox, SandboxManager
 from trainer.sandbox.termlog import TerminalLog
 from trainer.settings import Settings
 from trainer.tutor import review
@@ -42,7 +42,10 @@ def chat(student_id: str, task_id: str | None = None, engine: Engine = Depends(e
 def console(student_id: str, engine: Engine = Depends(engine_dep),
             manager: SandboxManager = Depends(manager_dep)) -> list[dict]:
     _student_or_404(engine, student_id)
-    return review.console(manager, student_id)
+    try:
+        return review.console(manager, student_id)
+    except NoSandbox:  # ученик группы math — песочницы нет
+        return []
 
 
 @router.get("/terminal")
@@ -57,7 +60,11 @@ def terminal_screen(student_id: str, after: int = 0, engine: Engine = Depends(en
 @router.get("/tasks/{task_id}/inspect")
 def inspect(student_id: str, task_id: str, engine: Engine = Depends(engine_dep),
             manager: SandboxManager = Depends(manager_dep)) -> dict:
-    return review.inspect(manager, _task_or_404(engine, student_id, task_id))
+    task = _task_or_404(engine, student_id, task_id)
+    try:
+        return review.inspect(manager, task)
+    except NoSandbox:
+        return {"checks": [], "files": []}
 
 
 @router.post("/tasks/{task_id}/analyze")

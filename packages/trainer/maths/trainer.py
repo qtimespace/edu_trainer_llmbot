@@ -100,8 +100,8 @@ class Trainer:
 
     def _pick_topic(self, task, progress: dict[str, TopicProgress]) -> str:
         lesson = self.lesson(task)
-        weak = lambda t: 1 + sum(1 for ok in progress.get(t, TopicProgress()).recent if not ok)  # noqa: E731
-        mastered = lambda t: progress.get(t, TopicProgress()).mastered  # noqa: E731
+        weak = lambda t: 1 + sum(1 for ok in progress.get(t, TopicProgress()).recent if not ok)
+        mastered = lambda t: progress.get(t, TopicProgress()).mastered
         if lesson is None:
             raise ValueError("задание не связано с уроком курса")
         if lesson.final:
