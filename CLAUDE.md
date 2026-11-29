@@ -62,6 +62,13 @@ Python 3.12 (строго; `pgserver` для тестов — cp312), uv выз�
 - Группы (`classroom/groups.py`): их может быть несколько; преподаватель работает с активной (последней созданной
   или выбранной переключателем на «Группа»), ученик — со своей. Места 1–5 — внутри группы; дом ученика (том /home,
   `home_slot`) — свой навсегда по всем группам, домов `HOME_SLOTS` = 10 (столько же в `deploy.sh` и томах API в compose).
+- Тематика группы (`groups.subject`: `it` | `math`, спека `docs/superpowers/specs/2026-11-29-math-subject-design.md`).
+  `math`: без песочницы и дома (`home_slot` NULL → `NoSandbox`), курс — `packages/trainer/maths/courses/<курс>.json`,
+  собирается `python -m uv run python content/<курс>/build.py` из `source.yaml` + генераторов (у задачи `calc`, ответ
+  пересчитывается; тест курса — `tests/maths/test_course.py`; JSON не править руками). Ответ сверяет программа
+  (`maths/answers.py`, ввод в sympy — только после белого списка); учитывается первый ответ на задачу; тема освоена —
+  `mastery_streak` (10) верных подряд; задание `done` ставит только тренажёр (`maths/trainer.py`). Тьютор «Математик»
+  (`maths/tutor.py`) ходит на ошибке и в чате, ответ не называет. Доска math — `MATH_FLOW` (`flow_for`).
 - Сайты учеников (`sites.py`, `apps/api/sites.py`): `https://<домен>/s/<логин>/` — статика прямо из папки ученика
   (`/srv/trainer/homes/seatN/student/<папка>` → API `/homes:ro`); папку и «Опубликован» (по умолчанию выключено) задаёт
   преподаватель в «Группа → ученик → Сайт». Скрытое, `..`, ярлыки за пределы папки — 404; каждый ответ с `CSP: sandbox`
