@@ -34,6 +34,7 @@ class Figure(BaseModel):
     labels: dict[str, str] = {}
     angles: list[FigAngle] = []
     show_points: bool = True
+    hide: list[str] = []  # точки без подписи (концы осей)
 
 
 class Problem(BaseModel):
@@ -198,7 +199,7 @@ def validate(course: Course) -> list[str]:
         errors.append(f"опоры по кругу: {loop}")
     for lesson in course.lessons:
         errors += [f"урок {lesson.n}: нет темы {t}" for t in lesson.topics if t not in course.topics]
-        if not lesson.topics and not lesson.final and not (lesson.draft and lesson.review):
+        if not lesson.topics and not lesson.final:
             errors.append(f"урок {lesson.n}: нет тем")
     for p in course.problems:
         errors += _problem_errors(p, course.topics)

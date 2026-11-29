@@ -40,8 +40,12 @@ class Verdict:
     hint: str = ""
 
 
+_SUP = str.maketrans("⁰¹²³⁴⁵⁶⁷⁸⁹", "0123456789")
+_CYR = str.maketrans("асеорхукм", "aceopxykm")  # русские буквы, похожие на латинские: ученик пишет «х» вместо «x»
+
+
 def _norm(s: str) -> str:
-    s = s.strip()
+    s = re.sub(r"[⁰¹²³⁴⁵⁶⁷⁸⁹]+", lambda m: "^" + m[0].translate(_SUP), s.strip())
     for a, b in (("−", "-"), ("–", "-"), ("—", "-"), ("×", "*"), ("·", "*"), (":", "/"), ("**", "^")):
         s = s.replace(a, b)
     return re.sub(r"\s+", " ", s)
@@ -75,7 +79,7 @@ def parse_number(s: str) -> sympy.Rational | None:
 
 
 def _strip_units(raw: str, units: list[str]) -> str:
-    s = _norm(raw)
+    s = re.sub(r"^\s*[a-zа-яё]\s*=\s*", "", _norm(raw), flags=re.IGNORECASE)
     for unit in sorted(units + ["°"], key=len, reverse=True):
         if s.lower().endswith(unit.lower()):
             s = s[: -len(unit)].strip()
@@ -84,7 +88,7 @@ def _strip_units(raw: str, units: list[str]) -> str:
 
 def _safe_expr(raw: str, variables: list[str]) -> sympy.Expr | None:
     """Выражение ученика или None, если ввод вне белого списка или слишком тяжёлый."""
-    s = _norm(raw).replace(",", ".")
+    s = _norm(raw).replace(",", ".").translate(_CYR)
     if not s or len(s) > MAX_INPUT:
         return None
     allowed = "".join(re.escape(v) for v in variables)
@@ -106,9 +110,23 @@ def _safe_expr(raw: str, variables: list[str]) -> sympy.Expr | None:
     return sympy.nsimplify(expr, rational=True)
 
 
-def _terms(s: str) -> int:
-    """Сколько слагаемых записал ученик (скобок в записи нет)."""
-    return len([t for t in re.split(r"[+-]", _norm(s).replace(" ", "")) if t])
+def _not_simplified(raw: str, want: sympy.Expr, variables: list[str]) -> bool:
+    """Запись не доведена до конца: скобки, подобные не приведены, в слагаемом два числа («3x·4x»), буква дважды
+    («a³·a⁴») или деление там, где ответ без дробей."""
+    s = _norm(raw).replace(" ", "").translate(_CYR)
+    if "(" in s:
+        return True
+    terms = [t for t in re.split(r"[+-]", s) if t]
+    if len(terms) > len(sympy.Add.make_args(sympy.expand(want))):
+        return True
+    fractional = any(not c.is_integer for c in sympy.Poly(sympy.expand(want), *[sympy.Symbol(v) for v in variables]
+                                                           ).coeffs()) if variables else False
+    for t in terms:
+        if "/" in t and not fractional:
+            return True
+        if len(re.findall(r"(?<!\^)\d+", t)) > 1 or any(t.count(v) > 1 for v in variables):
+            return True
+    return False
 
 
 def _check_number(a: Answer, raw: str) -> Verdict:
@@ -126,7 +144,7 @@ def _check_expr(a: Answer, raw: str) -> Verdict:
         return Verdict("unclear", UNCLEAR_HINT)
     if sympy.simplify(sympy.expand(got - want)) != 0:
         return Verdict("wrong")
-    if a.form == "expanded" and ("(" in raw or _terms(raw) > len(sympy.Add.make_args(sympy.expand(want)))):
+    if a.form == "expanded" and _not_simplified(raw, want, a.vars):
         return Verdict("form", FORM_HINT)
     return Verdict("right")
 

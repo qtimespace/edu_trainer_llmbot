@@ -104,3 +104,24 @@ def test_hints():
 def test_parse_number():
     assert parse_number("1,25") == parse_number("5/4")
     assert parse_number("abc") is None
+
+
+def test_superscript_powers():
+    assert check(Answer(kind="expr", value="a^7", vars=["a"]), "a⁷").status == "right"
+    assert check(Answer(kind="expr", value="x^2+6*x+9", vars=["x"], form="expanded"), "x²+6x+9").status == "right"
+
+
+def test_equation_style_number():
+    assert check(Answer(kind="number", value="5"), "x = 5").status == "right"
+    assert check(Answer(kind="number", value="-2"), "х=−2").status == "right"  # русская «х»
+
+
+def test_expr_expanded_rejects_unmultiplied():
+    a = Answer(kind="expr", value="12*x^2", vars=["x"], form="expanded")
+    assert check(a, "3x*4x").status == "form"
+    assert check(a, "12x²").status == "right"
+    p = Answer(kind="expr", value="a^7", vars=["a"], form="expanded")
+    assert check(p, "a^3*a^4").status == "form"
+    assert check(p, "a³a⁴").status == "form"
+    assert check(p, "a^7").status == "right"
+    assert check(Answer(kind="expr", value="2*x", vars=["x"], form="expanded"), "4x/2").status == "form"

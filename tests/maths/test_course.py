@@ -110,3 +110,20 @@ def test_build_is_reproducible(tmp_path):
     subprocess.run([sys.executable, str(ROOT / "content" / "math8" / "build.py"), str(out)], check=True)
     assert json.loads(out.read_text(encoding="utf-8")) == json.loads(
         (COURSES / "math8.json").read_text(encoding="utf-8"))
+
+
+def test_all_part1_lessons_have_topics():
+    c = load_course("math8")
+    assert [lesson.n for lesson in c.lessons] == list(range(1, 13))
+    for lesson in c.lessons:
+        if lesson.n == 12:
+            assert lesson.final and lesson.topics == []
+        else:
+            assert lesson.topics, lesson.n
+        assert lesson.review == (lesson.n not in (1, 2, 3, 9)), lesson.n
+        assert not lesson.draft
+
+
+def test_draft_lesson_without_topics_is_an_error():
+    lessons = [{"n": 1, "title": "У", "topics": ["a"]}, {"n": 2, "title": "Пусто", "review": True, "draft": True}]
+    assert any("урок 2" in e for e in validate(_course(lessons=lessons)))
