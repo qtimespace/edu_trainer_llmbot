@@ -82,3 +82,13 @@ def test_prepare_twice_409(world):
     install_fake_llm(app, [])
     LessonStore(engine).set_prep(lesson.id, "running")
     assert teacher.post(f"/lessons/{lesson.id}/prepare", json={}).status_code == 409
+
+
+def test_prepare_is_for_the_lessons_group_even_when_another_is_active(world):
+    engine, teacher, kids, lesson = world
+    groups = GroupStore(engine)
+    groups.create("Пятница", 2)  # новая группа становится активной
+    groups.add_student("kid9", "kid9")
+    install_fake_llm(app, [reply(TASKS), reply(TASKS)])
+    assert teacher.post(f"/lessons/{lesson.id}/prepare", json={}).status_code == 202
+    assert {t.student_id for t in TaskStore(engine).for_lesson(lesson.id)} == set(kids)

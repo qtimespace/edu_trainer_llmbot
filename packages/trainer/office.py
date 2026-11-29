@@ -54,10 +54,14 @@ def room_for(engine: Engine, student, online: bool, tutors) -> dict:
 
 
 def office(engine: Engine, only_student: str | None = None) -> dict:
-    group = GroupStore(engine).current()
+    store = GroupStore(engine)
+    group = store.current()
+    if only_student is not None:  # ученик видит свою группу, какая бы ни была активной у преподавателя
+        me = store.student(only_student)
+        group = next((g for g in store.groups() if me and g.id == me.group_id), None)
     if group is None:
         return {"size": 0, "rooms": []}
-    students = {s.seat: s for s in GroupStore(engine).students()}
+    students = {s.seat: s for s in store.students(group.id)}
     presence = PresenceStore(engine)
     online = presence.online([s.account_id for s in students.values()])
     # куда смотрит вкладка ученика — только преподавателю (табличка кабинета)

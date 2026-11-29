@@ -14,9 +14,10 @@ def container_name(student_id: str) -> str:
     return f"trainer-sbx-{student_id.replace('-', '')[:12]}"
 
 
-def volume_name(seat: int) -> str:
-    """Том /home места в группе: создаётся заранее с ограничением размера (deploy.sh), при пересоздании — очищается."""
-    return f"trainer-home-seat{seat}"
+def volume_name(home_slot: int) -> str:
+    """Том /home дома ученика (home_slot — свой навсегда, по всем группам): создаётся заранее с ограничением размера
+    (deploy.sh). Имя «seatN» — историческое: до нескольких групп дом совпадал с местом."""
+    return f"trainer-home-seat{home_slot}"
 
 
 class NoSandbox(Exception):
@@ -36,13 +37,13 @@ class SandboxManager:
     def ensure_for(self, student_id: str) -> None:
         student = self._student(student_id)
         self._backend.ensure(container_name(student_id), {"LESSON_PASSWORD": student.lesson_password},
-                             volume_name(student.seat))
+                             volume_name(student.home_slot))
 
     def reset(self, student_id: str) -> None:
         """Свежая система (процессы, /tmp, установленное) — а файлы ученика в /home остаются: кнопку жмут, когда
         что-то сломалось, и работа по заданиям пропадать не должна."""
         student = self._student(student_id)
-        self._backend.remove(container_name(student_id), volume_name(student.seat), wipe=False)
+        self._backend.remove(container_name(student_id), volume_name(student.home_slot), wipe=False)
         self.ensure_for(student_id)
 
     def status(self, student_id: str) -> Status:

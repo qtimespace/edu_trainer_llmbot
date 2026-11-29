@@ -15,10 +15,11 @@ class Lesson:
     position: int
     prep_status: str
     prep_error: str
+    group_id: str = ""
 
 
 def _lesson(r) -> Lesson:
-    return Lesson(str(r.id), r.title, r.description, r.position, r.prep_status, r.prep_error)
+    return Lesson(str(r.id), r.title, r.description, r.position, r.prep_status, r.prep_error, str(r.group_id))
 
 
 class LessonStore:
@@ -45,8 +46,13 @@ class LessonStore:
         return _lesson(r) if r else None
 
     def list(self) -> list[Lesson]:
+        """Уроки активной группы."""
+        group = GroupStore(self._engine).current()
+        if group is None:
+            return []
         with self._engine.connect() as c:
-            return [_lesson(r) for r in c.execute(text("SELECT * FROM lessons ORDER BY position, created_at"))]
+            return [_lesson(r) for r in c.execute(text("""SELECT * FROM lessons WHERE group_id = CAST(:g AS uuid)
+                                                          ORDER BY position, created_at"""), {"g": group.id})]
 
     def get(self, lesson_id: str) -> Lesson | None:
         if not is_uuid(lesson_id):

@@ -86,7 +86,7 @@ def prepare_lesson(deps: LlmDeps, lesson_id: str, student_id: str | None = None)
     """Подготовка заданий (lesson.prep_status уже 'running'). Ошибка по ученику не мешает остальным."""
     lessons = LessonStore(deps.engine)
     lesson = lessons.get(lesson_id)
-    students = [s for s in GroupStore(deps.engine).students() if student_id is None or s.account_id == student_id]
+    students = [s for s in GroupStore(deps.engine).students(lesson.group_id) if student_id is None or s.account_id == student_id]
     errors = []
     for student in students:
         try:

@@ -35,7 +35,7 @@ def site_file(login: str, path: str, engine: Engine = Depends(engine_dep),
     student = GroupStore(engine).student_by_login(login)
     if student is None or not student.site_published or not student.site_dir:
         return _not_found()
-    found = sites.read(sites.home_of(settings.homes_dir, student.seat), student.site_dir, path)
+    found = sites.read(sites.home_of(settings.homes_dir, student.home_slot), student.site_dir, path)
     if found is None:
         return _not_found()
     data, kind = found

@@ -10,7 +10,7 @@ from apps.api.deps import engine_dep, settings_dep
 from trainer.accounts.sessions import SessionStore
 from trainer.accounts.store import AccountStore, LoginTaken
 from trainer import sites
-from trainer.classroom.groups import MAX_SIZE, MIN_SIZE, GroupFull, GroupStore, SeatsTaken, login_password
+from trainer.classroom.groups import MAX_SIZE, MIN_SIZE, GroupFull, GroupStore, HomesFull, SeatsTaken, login_password
 from trainer.settings import Settings
 
 router = APIRouter(prefix="/group", dependencies=[Depends(teacher_dep)])
@@ -49,15 +49,22 @@ def _group_or_404(store: GroupStore):
 def get_group(engine: Engine = Depends(engine_dep)) -> dict:
     store = GroupStore(engine)
     group = store.current()
-    return {"group": asdict(group) if group else None, "students": [asdict(s) for s in store.students()]}
+    return {"group": asdict(group) if group else None, "groups": [asdict(g) for g in store.groups()],
+            "students": [asdict(s) for s in store.students()]}
 
 
 @router.post("")
 def create_group(body: GroupBody, engine: Engine = Depends(engine_dep)) -> dict:
-    try:
-        return asdict(GroupStore(engine).create(body.name, body.size))
-    except ValueError as e:
-        raise HTTPException(status_code=409, detail=str(e)) from e
+    """Новая группа — сразу активная: дальше ученики и уроки добавляются в неё."""
+    return asdict(GroupStore(engine).create(body.name, body.size))
+
+
+@router.post("/{group_id}/activate")
+def activate_group(group_id: str, engine: Engine = Depends(engine_dep)) -> dict:
+    group = GroupStore(engine).activate(group_id)
+    if group is None:
+        raise HTTPException(status_code=404, detail="группа не найдена")
+    return asdict(group)
 
 
 @router.put("")
@@ -76,7 +83,7 @@ def add_student(body: StudentBody, engine: Engine = Depends(engine_dep)) -> dict
     _group_or_404(store)
     try:
         account, password = store.add_student(body.login, body.name, body.note)
-    except GroupFull as e:
+    except (GroupFull, HomesFull) as e:
         raise HTTPException(status_code=409, detail=str(e)) from e
     except LoginTaken as e:
         raise HTTPException(status_code=409, detail=str(e)) from e
@@ -118,7 +125,7 @@ def site_url(settings: Settings, login: str) -> str:
 
 def _site(student, settings: Settings) -> dict:
     return {"site_dir": student.site_dir, "published": student.site_published,
-            "suggested": sites.suggest_dir(sites.home_of(settings.homes_dir, student.seat)),
+            "suggested": sites.suggest_dir(sites.home_of(settings.homes_dir, student.home_slot)),
             "url": site_url(settings, student.login)}
 
 
