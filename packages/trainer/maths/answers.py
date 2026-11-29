@@ -57,7 +57,7 @@ _NUMBER = re.compile(r"^[-+]?\d{1,15}(\.\d{1,15})?(/\d{1,15}(\.\d{1,15})?)?$")
 
 def parse_number(s: str) -> sympy.Rational | None:
     """Число в школьной записи: 5, −2,5, 3/4, 1 1/2. Иное — None."""
-    s = _norm(s).replace(",", ".").replace(" /", "/").replace("/ ", "/")
+    s = _norm(s).rstrip("°").strip().replace(",", ".").replace(" /", "/").replace("/ ", "/")
     m = _MIXED.match(s)
     if m:
         whole = sympy.Integer(m[2]) + sympy.Rational(int(m[3]), int(m[4])) if int(m[4]) else None
