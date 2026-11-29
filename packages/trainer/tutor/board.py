@@ -33,7 +33,10 @@ def board(engine: Engine, student_id: str) -> dict:
         lessons = {str(r.id): r.title for r in c.execute(text("SELECT id, title FROM lessons"))}
     running = {j.task_id for j in JobStore(engine).running(student_id)}
     agent = lambda key: {"key": key, "name": names.get(key, key)}  # noqa: E731
+    from trainer.classroom.groups import GroupStore
+    group = GroupStore(engine).group_of(student_id)
     return {
+        "subject": group.subject if group else "it",  # тематика группы ученика (не активной у преподавателя)
         "stages": [{"key": s.key, "name": s.name,
                     "agent": agent(s.agent_key) if s.agent_key in tutors else None} for s in flow.stages],
         "transitions": [list(t) for t in flow.transitions],

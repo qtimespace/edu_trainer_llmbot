@@ -29,7 +29,8 @@ export function MathTrainer({ taskId, onChange }: { taskId: string; onChange?: (
     if (!value.trim()) return;
     setBusy(true);
     try {
-      const r = await api<AnswerResult>(`/me/tasks/${taskId}/math/answer`, { method: "POST", body: { answer: value.trim() } });
+      const r = await api<AnswerResult>(`/me/tasks/${taskId}/math/answer`,
+        { method: "POST", body: { answer: value.trim(), problem_id: p.id } });
       setResult(r);
       setErr(null);
       if (r.status === "right") { setAnswer(""); setScratch(""); }

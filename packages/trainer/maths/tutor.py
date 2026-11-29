@@ -45,8 +45,9 @@ def _answers_on(engine, task_id: str, problem_id: str) -> list[str]:
                                    {"t": task_id, "p": problem_id})]
 
 
-def build_prompt(deps: LlmDeps, task, trainer: Trainer, messages) -> str:
-    problem = trainer.current(task)
+def build_prompt(deps: LlmDeps, task, trainer: Trainer, messages, problem_id: str | None = None) -> str:
+    # разбираем ту задачу, на которую ученик ответил (он мог уже перейти к следующей — её ответ не показываем)
+    problem = (trainer.course.problem(problem_id) if problem_id else None) or trainer.current(task)
     topic = trainer.course.topics[problem.topic]
     prog = trainer.progress(task.student_id).get(problem.topic)
     answers = _answers_on(deps.engine, task.id, problem.id)
@@ -65,7 +66,7 @@ def build_prompt(deps: LlmDeps, task, trainer: Trainer, messages) -> str:
             f"Переписка:\n{talk}")
 
 
-def math_turn(deps: LlmDeps, task_id: str, student_id: str, job_id: str) -> None:
+def math_turn(deps: LlmDeps, task_id: str, student_id: str, job_id: str, problem_id: str | None = None) -> None:
     """Один ход Математика. Ход уже зарегистрирован в agent_jobs (job_id); задание — в работе."""
     engine = deps.engine
     tasks, messages = TaskStore(engine), MessageStore(engine)
@@ -89,7 +90,7 @@ def math_turn(deps: LlmDeps, task_id: str, student_id: str, job_id: str) -> None
             ok = True
             return
         trainer = Trainer(engine, load_course(group.course))
-        prompt = build_prompt(deps, task, trainer, messages.for_task(task_id))
+        prompt = build_prompt(deps, task, trainer, messages.for_task(task_id), problem_id)
         try:
             resp = build_gateway(engine, deps.settings, student_id=student_id, providers=deps.providers).execute(
                 GatewayRequest(task_id=task_id, agent=agent.key, policy=POLICY, capabilities=[],

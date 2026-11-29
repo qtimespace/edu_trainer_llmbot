@@ -72,8 +72,13 @@ def analyze(student_id: str, task_id: str, engine: Engine = Depends(engine_dep),
             settings: Settings = Depends(settings_dep), providers=Depends(providers_dep),
             manager: SandboxManager = Depends(manager_dep)) -> dict:
     task = _task_or_404(engine, student_id, task_id)
+    from trainer.curriculum.flow import is_math_student
+    if is_math_student(engine, student_id):  # нет сервера и проверок — разбирать нечего, ответы — во вкладке «Ответы»
+        raise HTTPException(status_code=409, detail="у ученика математической группы нет сервера для разбора")
     try:
         return review.analyze(LlmDeps(engine, settings, providers), manager, task)
+    except NoSandbox as e:
+        raise HTTPException(status_code=409, detail="у ученика математической группы нет сервера для разбора") from e
     except ValueError as e:
         raise HTTPException(status_code=409, detail=str(e)) from e
     except GatewayError as e:

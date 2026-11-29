@@ -30,8 +30,8 @@ function StudentPage() {
     router.replace(`${pathname}?${q}`, { scroll: false });
   };
   const board = useApi<Board>(`/group/students/${id}/board`, { pollMs: 3000 });
-  const group = useApi<{ students: Student[]; group: { subject?: string } | null }>("/group");
-  const math = group.data?.group?.subject === "math";
+  const group = useApi<{ students: Student[] }>("/group");
+  const math = board.data?.subject === "math"; // тематика группы ученика, а не активной у преподавателя
   const [error, setError] = useState<Error | null>(null);
   const name = group.data?.students.find((s) => s.account_id === id)?.name ?? "";
   if (!board.data) return <><ErrorBox error={board.error} /><Loading /></>;

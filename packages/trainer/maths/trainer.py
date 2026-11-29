@@ -33,6 +33,10 @@ class TopicProgress:
     recent: list[bool] = field(default_factory=list)  # последние ответы по теме, по порядку
 
 
+class StaleProblem(Exception):
+    """Ответ пришёл на задачу, которая уже сменилась (двойное нажатие, вторая вкладка)."""
+
+
 @dataclass(frozen=True)
 class AnswerResult:
     status: str
@@ -173,7 +177,7 @@ class Trainer:
                       {"t": task.id, "v": value})
 
     # ── ответ ────────────────────────────────────────────────────────────────────────────────────────────────────
-    def answer(self, task, raw: str) -> AnswerResult:
+    def answer(self, task, raw: str, problem_id: str | None = None) -> AnswerResult:
         self.current(task)
         need = self._need(task.student_id)
         lesson = self.lesson(task)
@@ -181,6 +185,8 @@ class Trainer:
         with self._engine.begin() as c:
             row = c.execute(text("SELECT * FROM math_current WHERE task_id = CAST(:t AS uuid) FOR UPDATE"),
                             {"t": task.id}).first()
+            if problem_id is not None and row.problem_id != problem_id:
+                raise StaleProblem(problem_id)
             problem = self.course.problem(row.problem_id)
             verdict = check(problem.answer, raw)
             counted = verdict.status in ("right", "wrong") and not row.answered

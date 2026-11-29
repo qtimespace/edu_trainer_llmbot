@@ -100,6 +100,8 @@ def _safe_expr(raw: str, variables: list[str]) -> sympy.Expr | None:
         return None
     if any(len(d) > MAX_DIGITS for d in re.findall(r"\d+", s)):
         return None
+    if re.search(r"\)\s*\^", s):  # степень скобки складывает показатели: (9^10)^10 = 9^100 — так не считаем
+        return None
     for m in re.finditer(r"\^", s):  # показатель — только целое число до MAX_POWER, без «^(…)» и «^^»
         tail = re.match(r"\s*(\d+)(?!\s*[\^.\d])", s[m.end():])
         if not tail or int(tail[1]) > MAX_POWER:

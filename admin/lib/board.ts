@@ -3,7 +3,7 @@ export type BoardAgent = { key: string; name: string };
 export type BoardStage = { key: string; name: string; agent: BoardAgent | null };
 export type BoardTask = { id: string; number: number; title: string; lesson: string; stage: string; status: string;
   running: boolean; agent: BoardAgent };
-export type Board = { stages: BoardStage[]; transitions: [string, string][]; tasks: BoardTask[] };
+export type Board = { subject?: "it" | "math"; stages: BoardStage[]; transitions: [string, string][]; tasks: BoardTask[] };
 
 export const START = "todo", DONE = "done";
 

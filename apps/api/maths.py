@@ -6,7 +6,7 @@ from sqlalchemy import Engine, text
 from trainer.classroom.groups import GroupStore
 from trainer.curriculum.tasks import TaskStore
 from trainer.maths.course import Course, Problem, load_course
-from trainer.maths.trainer import TopicProgress, Trainer
+from trainer.maths.trainer import StaleProblem, TopicProgress, Trainer
 from trainer.maths.tutor import AGENT, math_turn
 from trainer.settings import Settings
 from trainer.tutor.jobs import JobStore, LlmDeps
@@ -22,6 +22,7 @@ router = APIRouter()
 
 class AnswerBody(BaseModel):
     answer: str = Field(min_length=1, max_length=200)
+    problem_id: str | None = Field(default=None, max_length=64)  # на какую задачу ответ: двойное нажатие не засчитать
 
 
 class ScratchBody(BaseModel):
@@ -76,7 +77,12 @@ def answer(task_id: str, body: AnswerBody, who=Depends(student_dep), engine: Eng
            run=Depends(runner_dep)) -> dict:
     task, trainer = _math_task(engine, task_id, who.id)
     problem = trainer.current(task)
-    result = trainer.answer(task, body.answer.strip())
+    try:
+        result = trainer.answer(task, body.answer.strip(), body.problem_id)
+    except StaleProblem as e:
+        raise HTTPException(status_code=409, detail="задача уже сменилась — ответь на новую") from e
+    if body.problem_id is not None:
+        problem = trainer.course.problem(body.problem_id) or problem
     if result.status == "wrong" and result.counted:
         _tutor_on_mistake(engine, settings, providers, run, task.id, who.id, problem, body.answer.strip())
     return {"status": result.status, "hint": result.hint, "streak": result.streak, "topic": result.topic,
@@ -98,7 +104,7 @@ def _tutor_on_mistake(engine, settings, providers, run, task_id: str, student_id
         JobStore(engine).finish(job, ok=False)
         return
     MessageStore(engine).add(task_id, "system", f"Задача: {problem.text}\nОтвет ученика «{raw}» — неверно.")
-    run(math_turn, LlmDeps(engine, settings, providers), task_id, student_id, job)
+    run(math_turn, LlmDeps(engine, settings, providers), task_id, student_id, job, problem.id)
 
 
 @router.post("/me/tasks/{task_id}/math/next")

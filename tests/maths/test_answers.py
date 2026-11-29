@@ -124,3 +124,17 @@ def test_expr_expanded_rejects_unmultiplied():
     assert check(p, "a³a⁴").status == "form"
     assert check(p, "a^7").status == "right"
     assert check(Answer(kind="expr", value="2*x", vars=["x"], form="expanded"), "4x/2").status == "form"
+
+
+@pytest.mark.parametrize("raw", ["(9^10)^10", "(((9^10)^10)^10)^10", "((x^10)^10)^10", "(x+1)^10^10"])
+def test_stacked_powers_are_unclear_fast(raw):
+    t = time.monotonic()
+    assert check(Answer(kind="expr", value="x", vars=["x"]), raw).status == "unclear"
+    assert time.monotonic() - t < 1
+
+
+def test_builtin_names_are_not_reachable():
+    # даже если буквы переменных складываются в имя встроенной функции — это произведение букв, не вызов
+    a = Answer(kind="expr", value="p*o*w", vars=["p", "o", "w"])
+    assert check(a, "pow").status == "right"
+    assert check(a, "pow(9,9)").status in ("wrong", "unclear")

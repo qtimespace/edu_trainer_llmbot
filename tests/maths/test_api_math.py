@@ -190,3 +190,43 @@ def test_it_student_cannot_use_math_api(world, api):
     login(it, "itkid")
     assert it.get("/me/math/progress").status_code == 404
     assert world["teacher"].get("/group/math/heatmap").status_code == 409  # активная группа — не математика
+
+
+def test_stale_answer_for_a_previous_problem_is_not_counted(world, api):
+    kid, task = world["kid"], world["task"]
+    pid = kid.get(f"/me/tasks/{task}/math").json()["problem"]["id"]
+    first = kid.post(f"/me/tasks/{task}/math/answer", json={"answer": _right(pid), "problem_id": pid})
+    assert first.json()["status"] == "right"
+    again = kid.post(f"/me/tasks/{task}/math/answer", json={"answer": _right(pid), "problem_id": pid})  # двойное нажатие
+    assert again.status_code == 409
+    from trainer.maths.trainer import Trainer
+    prog = Trainer(api, load_course("math8")).progress(world["kid_id"])
+    assert sum(p.attempts for p in prog.values()) == 1 and all(p.streak <= 1 for p in prog.values())
+
+
+def test_tutor_discusses_the_problem_that_was_answered(world):
+    from tests.fakes import reply
+    fake = install_fake_llm(app, [reply({"reply": "Подумай про знак.", "done": False})])
+    kid, task = world["kid"], world["task"]
+    pid = kid.get(f"/me/tasks/{task}/math").json()["problem"]["id"]
+    import apps.api.maths as maths_api
+    real = maths_api.math_turn
+    pending = []
+    app.dependency_overrides[__import__("apps.api.deps", fromlist=["x"]).runner_dep] = lambda: (lambda fn, *a: pending.append((fn, a)))
+    kid.post(f"/me/tasks/{task}/math/answer", json={"answer": _wrong(pid)})
+    nxt = kid.post(f"/me/tasks/{task}/math/next").json()["problem"]["id"]  # ученик ушёл к следующей до хода тьютора
+    fn, args = pending[0]
+    fn(*args)
+    prompt = fake.calls[0].user
+    assert load_course("math8").problem(pid).text in prompt
+    if load_course("math8").problem(nxt).text != load_course("math8").problem(pid).text:
+        assert load_course("math8").problem(nxt).text not in prompt
+    assert real is maths_api.math_turn
+
+
+def test_teacher_sees_students_own_subject_and_analyze_is_409(world):
+    world["teacher"].post("/group", json={"name": "Linux", "size": 2})  # активная — не математика
+    board = world["teacher"].get(f"/group/students/{world['kid_id']}/board").json()
+    assert board["subject"] == "math"
+    r = world["teacher"].post(f"/group/students/{world['kid_id']}/tasks/{world['task']}/analyze")
+    assert r.status_code == 409
