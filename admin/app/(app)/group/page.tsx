@@ -1,10 +1,11 @@
 "use client";
 import { useState } from "react";
+import { GroupHeatmap } from "@/components/Heatmap";
 import { StudentLinks } from "@/components/StudentReview";
 import { Badge, Button, Card, ErrorBox, Field, FormRow, Input, Loading, Modal, PageTitle, Select, Table, Textarea }
   from "@/components/ui";
 import { api } from "@/lib/api";
-import { type Group, groupChoices, seatsView, sizeOptions, type Student } from "@/lib/group";
+import { type Group, groupChoices, seatsView, sizeOptions, type Student, SUBJECTS } from "@/lib/group";
 import { useApi } from "@/lib/hooks";
 
 type GroupResp = { group: Group | null; groups: Group[]; students: Student[] };
@@ -12,6 +13,7 @@ type GroupResp = { group: Group | null; groups: Group[]; students: Student[] };
 function CreateGroup({ onDone, first = true }: { onDone: () => void; first?: boolean }) {
   const [name, setName] = useState("");
   const [size, setSize] = useState(3);
+  const [subject, setSubject] = useState<"it" | "math">("it");
   const [error, setError] = useState<Error | null>(null);
   return (
     <Card title={first ? "Создать группу" : undefined}>
@@ -23,15 +25,18 @@ function CreateGroup({ onDone, first = true }: { onDone: () => void; first?: boo
         <Field label="Учеников (комнат)" className="w-40">
           <Select value={size} onChange={(e) => setSize(Number(e.target.value))}>
             {sizeOptions().map((n) => <option key={n} value={n}>{n}</option>)}</Select></Field>
-        <Button disabled={!name} onClick={() => api("/group", { method: "POST", body: { name, size } })
+        <Field label="Тематика" className="w-56" hint={subject === "math" ? "Курс «Математика 8 класс», без терминала" : undefined}>
+          <Select value={subject} onChange={(e) => setSubject(e.target.value as "it" | "math")}>
+            {SUBJECTS.map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}</Select></Field>
+        <Button disabled={!name} onClick={() => api("/group", { method: "POST", body: { name, size, subject } })
           .then(onDone, setError)}>Создать</Button>
       </FormRow>
     </Card>
   );
 }
 
-function StudentRow({ s, onChange }: { s: Student; onChange: () => void }) {
-  const { data: box, reload } = useApi<{ status: string }>(`/group/students/${s.account_id}/sandbox`);
+function StudentRow({ s, onChange, math }: { s: Student; onChange: () => void; math: boolean }) {
+  const { data: box, reload } = useApi<{ status: string }>(math ? null : `/group/students/${s.account_id}/sandbox`);
   const [edit, setEdit] = useState(false);
   const [note, setNote] = useState(s.note);
   const [budget, setBudget] = useState(String(s.budget_usd));
@@ -48,13 +53,13 @@ function StudentRow({ s, onChange }: { s: Student; onChange: () => void }) {
       <td><div className="font-medium">{s.name}</div><div className="text-xs text-zinc-500">{s.login}</div>
         <div className="mt-1"><StudentLinks studentId={s.account_id} compact /></div></td>
       <td className="max-w-xs whitespace-pre-wrap text-xs">{s.note || "—"}</td>
-      <td><code>{s.lesson_password}</code></td>
+      {!math && <td><code>{s.lesson_password}</code></td>}
       <td>${s.budget_usd.toFixed(2)}</td>
-      <td><Badge tone={box?.status === "running" ? "green" : "gray"}>{box?.status === "running" ? "работает"
-        : box?.status === "stopped" ? "остановлен" : "не создан"}</Badge></td>
+      {!math && <td><Badge tone={box?.status === "running" ? "green" : "gray"}>{box?.status === "running" ? "работает"
+        : box?.status === "stopped" ? "остановлен" : "не создан"}</Badge></td>}
       <td className="whitespace-nowrap">
         <Button variant="ghost" onClick={() => setEdit(true)}>Изменить</Button>
-        <Button variant="ghost" onClick={reset}>Пересоздать сервер</Button>
+        {!math && <Button variant="ghost" onClick={reset}>Пересоздать сервер</Button>}
         <Button variant="ghost" onClick={() => api<{ password: string }>(`/group/students/${s.account_id}/password`,
           { method: "POST" }).then((r) => setSecret(r.password), setError)}>Новый пароль</Button>
         <ErrorBox error={error} />
@@ -112,6 +117,7 @@ export default function GroupPage() {
   if (!data) return <><ErrorBox error={error} /><Loading /></>;
   if (!data.group) return <><PageTitle>Группа</PageTitle><CreateGroup onDone={reload} /></>;
   const group = data.group;
+  const math = group.subject === "math";
   const switchTo = (id: string) => api(`/group/${id}/activate`, { method: "POST" })
     .then(() => { setSize(null); setErr(null); reload(); }, setErr);
   return (
@@ -127,18 +133,20 @@ export default function GroupPage() {
             {sizeOptions().map((n) => <option key={n} value={n}>{n}</option>)}</Select></Field>
         {size !== null && size !== group.size && <Button onClick={() => api("/group", { method: "PUT", body: { size } })
           .then(() => { setSize(null); setErr(null); reload(); }, setErr)}>Сохранить</Button>}
-      </FormRow>}>Группа «{group.name}»</PageTitle>
+      </FormRow>}>Группа «{group.name}»{math ? " · математика" : ""}</PageTitle>
       <ErrorBox error={err} />
       <Modal open={creating} title="Новая группа" onClose={() => setCreating(false)}>
         <CreateGroup first={false} onDone={() => { setCreating(false); setSize(null); reload(); }} />
       </Modal>
       <Card>
-        <Table head={["Место", "Ученик", "Заметка", "Учебный пароль (ssh)", "Лимит", "Сервер", ""]}>
+        <Table head={math ? ["Место", "Ученик", "Заметка", "Лимит", ""]
+          : ["Место", "Ученик", "Заметка", "Учебный пароль (ssh)", "Лимит", "Сервер", ""]}>
           {seatsView(group.size, data.students).map(({ seat, student }) => student
-            ? <StudentRow key={seat} s={student} onChange={reload} />
-            : <tr key={seat}><td>{seat}</td><td colSpan={6} className="text-zinc-400">свободно</td></tr>)}
+            ? <StudentRow key={seat} s={student} onChange={reload} math={math} />
+            : <tr key={seat}><td>{seat}</td><td colSpan={math ? 4 : 6} className="text-zinc-400">свободно</td></tr>)}
         </Table>
       </Card>
+      {math && <GroupHeatmap />}
       {data.students.length < group.size && <AddStudent onDone={reload} />}
     </>
   );

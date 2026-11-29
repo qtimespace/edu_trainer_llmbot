@@ -4,7 +4,8 @@ export type Check = { cmd: string; about: string };
 export type TeacherTask = { id: string; lesson_id: string; student_id: string; agent_key: string; title: string;
   statement: string; status: TaskStatus; position: number; checks: Check[] };
 export type Lesson = { id: string; title: string; description: string; position: number;
-  prep_status: "idle" | "running" | "failed"; prep_error: string };
+  prep_status: "idle" | "running" | "failed"; prep_error: string; course_lesson?: number | null;
+  review?: boolean };
 
 export function groupByStudent(tasks: TeacherTask[]): Map<string, TeacherTask[]> {
   const out = new Map<string, TeacherTask[]>();

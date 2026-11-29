@@ -10,7 +10,7 @@ describe("review", () => {
 
   it("links straight to a tab of the student's page", () => {
     expect(studentHref("s1", "console")).toBe("/group/s1?tab=console");
-    expect(REVIEW_TABS.map((t) => TAB_LABEL[t])).toEqual(["Доска", "Чат", "Консоль", "Разбор задания"]);
+    expect(REVIEW_TABS.map((t) => TAB_LABEL[t])).toEqual(["Доска", "Чат", "Консоль", "Разбор задания", "Ответы"]);
   });
 
   it("shows where the command was typed", () => {

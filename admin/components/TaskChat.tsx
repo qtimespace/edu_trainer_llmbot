@@ -7,8 +7,8 @@ import { useApi } from "@/lib/hooks";
 import { canSend, canStart, type Chat } from "@/lib/tasks";
 
 // Чат ученика с агентом по заданию: опрос раз в 2 с, пока агент думает; отправка — когда ход ученика.
-export function TaskChat({ taskId, agentName, onStatus }: { taskId: string; agentName: string;
-  onStatus?: (s: Chat["status"]) => void }) {
+export function TaskChat({ taskId, agentName, onStatus, thinking = "думает и проверяет твой сервер…" }: { taskId: string;
+  agentName: string; onStatus?: (s: Chat["status"]) => void; thinking?: string }) {
   const { data, error, reload } = useApi<Chat>(`/me/tasks/${taskId}/messages`, { pollMs: 2000 });
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
@@ -49,7 +49,7 @@ export function TaskChat({ taskId, agentName, onStatus }: { taskId: string; agen
               <div key={i} className={c.passed ? "text-emerald-600" : "text-zinc-500"}>{c.passed ? "✓" : "○"} {c.about}</div>)}</div>}
           </div>
         ))}
-        {data.running && <div className="text-zinc-500">{agentName} думает и проверяет твой сервер…</div>}
+        {data.running && <div className="text-zinc-500">{agentName} {thinking}</div>}
         {data.status === "done" && <div className="rounded bg-emerald-50 p-2 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200">
           Задание выполнено! 🎉</div>}
         <div ref={end} />

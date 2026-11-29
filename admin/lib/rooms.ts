@@ -5,7 +5,7 @@ export type RoomAgent = { key: string; name: string; state: AgentState;
   task: { id: string; title: string; status: string } | null; last_reply: string | null };
 export type Room = { seat: number; student: { id: string; name: string } | null; online: boolean; lights: boolean;
   agents: RoomAgent[]; attention?: Attention };
-export type Office = { size: number; group?: string; rooms: Room[] };
+export type Office = { size: number; group?: string; subject?: "it" | "math"; rooms: Room[] };
 export type Cell = { x: number; y: number };
 
 export const ROOM_COLS = 10, ROOM_ROWS = 7, PER_ROW = 6, MAX_DESKS = 2 * PER_ROW;

@@ -1,6 +1,7 @@
 "use client";
 import Link from "next/link";
 import { use, useState } from "react";
+import { MathTrainer } from "@/components/MathTrainer";
 import { TaskChat } from "@/components/TaskChat";
 import { Terminal } from "@/components/Terminal";
 import { Badge, Button, ErrorBox, Loading } from "@/components/ui";
@@ -19,7 +20,21 @@ export default function TaskPage({ params }: { params: Promise<{ id: string }> }
   const [resetting, setResetting] = useState(false);
   const [error, setError] = useState<Error | null>(null);
   if (!task.data) return <><ErrorBox error={task.error} /><Loading /></>;
-  const agentName = office.data?.rooms[0]?.agents.find((a) => a.key === task.data!.agent_key)?.name ?? "Агент";
+  const agentName = office.data?.rooms[0]?.agents.find((a) => a.key === task.data!.agent_key)?.name
+    ?? (task.data.agent_key === "math" ? "Математик" : "Агент");
+  if (office.data?.subject === "math" || task.data.agent_key === "math") return (
+    <>
+      <div className="mb-3">
+        <Link href="/room" className="text-xs text-indigo-600 hover:underline">← к заданиям</Link>
+        <h1 className="text-xl font-semibold">{task.data.title} <Badge>{statusLabel(task.data.status)}</Badge></h1>
+        <p className="mt-1 max-w-3xl whitespace-pre-wrap text-zinc-600 dark:text-zinc-400">{task.data.statement}</p>
+      </div>
+      <div className="grid gap-4 xl:grid-cols-[3fr_2fr]">
+        <MathTrainer taskId={id} onChange={() => task.reload()} />
+        <TaskChat taskId={id} agentName={agentName} thinking="разбирает твоё решение…" onStatus={() => task.reload()} />
+      </div>
+    </>
+  );
   const reset = async () => {
     if (!confirm("Пересоздать твой сервер? Зависшие программы остановятся, система станет как новая. "
       + "Твои файлы и папки в /home/student останутся.")) return;

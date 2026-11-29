@@ -1,7 +1,8 @@
 // Группы: в каждой 2–5 мест, ученики по местам; у ученика свой дом на сервере (home_slot) по всем группам.
 export type Student = { account_id: string; login: string; name: string; seat: number; note: string;
-  budget_usd: number; lesson_password: string; group_id?: string; home_slot?: number };
-export type Group = { id: string; name: string; size: number };
+  budget_usd: number; lesson_password: string; group_id?: string; home_slot?: number | null };
+export type Group = { id: string; name: string; size: number; subject?: "it" | "math"; course?: string | null };
+export const SUBJECTS = [{ key: "it", label: "Программирование и Linux" }, { key: "math", label: "Математика" }] as const;
 
 export const sizeOptions = () => [2, 3, 4, 5];
 

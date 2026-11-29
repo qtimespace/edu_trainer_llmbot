@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { useParams, usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
+import { MathAnswers } from "@/components/Heatmap";
 import { RoomFeed } from "@/components/office/RoomFeed";
 import { AttentionCard, ChatLog, ConsoleLog, TaskReview } from "@/components/StudentReview";
 import { SiteCard } from "@/components/SiteCard";
@@ -29,7 +30,8 @@ function StudentPage() {
     router.replace(`${pathname}?${q}`, { scroll: false });
   };
   const board = useApi<Board>(`/group/students/${id}/board`, { pollMs: 3000 });
-  const group = useApi<{ students: Student[] }>("/group");
+  const group = useApi<{ students: Student[]; group: { subject?: string } | null }>("/group");
+  const math = group.data?.group?.subject === "math";
   const [error, setError] = useState<Error | null>(null);
   const name = group.data?.students.find((s) => s.account_id === id)?.name ?? "";
   if (!board.data) return <><ErrorBox error={board.error} /><Loading /></>;
@@ -39,10 +41,11 @@ function StudentPage() {
       <PageTitle actions={<Link href="/group" className="text-sm text-indigo-600 hover:underline">← Группа</Link>}>
         {name || "Ученик"}</PageTitle>
       <AttentionCard studentId={id} />
-      <SiteCard studentId={id} />
-      <Tabs<ReviewTab> value={tab} onChange={(t) => go({ tab: t })} tabs={[
-        { key: "board", label: "Доска" }, { key: "chat", label: "Чат" }, { key: "console", label: "Консоль" },
-        { key: "review", label: "Разбор задания" }]} />
+      {!math && <SiteCard studentId={id} />}
+      <Tabs<ReviewTab> value={tab} onChange={(t) => go({ tab: t })} tabs={math
+        ? [{ key: "board", label: "Доска" }, { key: "chat", label: "Чат" }, { key: "answers", label: "Ответы" }]
+        : [{ key: "board", label: "Доска" }, { key: "chat", label: "Чат" }, { key: "console", label: "Консоль" },
+          { key: "review", label: "Разбор задания" }]} />
       {tab === "board" && <>
         <ErrorBox error={error} />
         <Card className="mb-4">
@@ -55,6 +58,7 @@ function StudentPage() {
       </>}
       {tab === "chat" && <ChatLog studentId={id} tasks={tasks} />}
       {tab === "console" && <><TerminalScreen studentId={id} /><ConsoleLog studentId={id} /></>}
+      {tab === "answers" && <MathAnswers studentId={id} />}
       {tab === "review" && <TaskReview studentId={id} tasks={tasks} task={task} onTask={(t) => go({ task: t })} />}
     </>
   );
