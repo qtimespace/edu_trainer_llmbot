@@ -69,6 +69,24 @@ DEFAULT_FLOW = Flow(stages=[Stage(key=START, name="К выполнению"), St
                                  ("review", "dev"), ("dev", "analysis")])
 
 
+# Доска группы math: этапов с агентами нет, в «Готово» задание переносит тренажёр, когда освоены все темы урока
+MATH_WORK = "work"
+MATH_FLOW = Flow(stages=[Stage(key=START, name="К выполнению"), Stage(key=MATH_WORK, name="В работе"),
+                         Stage(key=DONE, name="Готово")],
+                 transitions=[(START, MATH_WORK), (MATH_WORK, DONE)])
+
+
+def is_math_student(engine: Engine, student_id: str) -> bool:
+    from trainer.classroom.groups import GroupStore
+    group = GroupStore(engine).group_of(student_id)
+    return group is not None and group.subject == "math"
+
+
+def flow_for(engine: Engine, student_id: str) -> Flow:
+    """Флоу доски ученика: у группы math — свой постоянный, иначе — общий флоу преподавателя."""
+    return MATH_FLOW if is_math_student(engine, student_id) else FlowStore(engine).get()
+
+
 def stage_of(task, flow: Flow) -> str:
     """Этап задания на доске; без этапа (или этап убрали из флоу) — по статусу."""
     if task.status == "done":

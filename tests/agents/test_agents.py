@@ -14,11 +14,11 @@ TEAM = ["devops", "python", "web", "designer", "architect", "ba", "sa", "techlea
 
 def test_seed_creates_methodist_and_the_team_once(engine):
     store = AgentStore(engine)
-    assert seed_agents(store) == ["methodist", *TEAM]
+    assert seed_agents(store) == ["methodist", *TEAM, "math"]
     store.upsert(store.get("devops").model_copy(update={"name": "Мой Девопс"}))
     assert seed_agents(store) == []
     assert store.get("devops").name == "Мой Девопс"  # сид не перезаписывает правки преподавателя
-    assert sorted(a.key for a in store.list(kind="tutor")) == sorted(TEAM)
+    assert sorted(a.key for a in store.list(kind="tutor")) == sorted([*TEAM, "math"])
     assert "JSON" in store.get("methodist").system_prompt
     for key in TEAM:  # каждый тьютор отвечает JSON и не выдаёт готовое решение
         prompt = store.get(key).system_prompt
@@ -54,7 +54,7 @@ def test_teacher_edits_agent(client):
     body = {"name": "Сисадмин", "kind": "tutor", "system_prompt": "Ты сисадмин", "route": ["openrouter/m"],
             "max_usd_per_call": 0.02, "enabled": True}
     assert t.put("/agents/sysadmin", json=body).status_code == 200
-    assert {a["key"] for a in t.get("/agents").json()} == {"methodist", "sysadmin", *TEAM}
+    assert {a["key"] for a in t.get("/agents").json()} == {"methodist", "sysadmin", "math", *TEAM}
 
 
 def test_delete_referenced_agent_409(client):

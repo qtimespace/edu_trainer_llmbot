@@ -6,7 +6,7 @@
 from sqlalchemy import Engine, text
 
 from trainer.agents.store import AgentStore
-from trainer.curriculum.flow import DONE, START, Flow, FlowStore, agent_for, stage_of
+from trainer.curriculum.flow import DONE, MATH_WORK, START, Flow, agent_for, flow_for, is_math_student, stage_of
 from trainer.curriculum.tasks import Task, TaskStore
 from trainer.sandbox.checks import run_checks
 from trainer.sandbox.manager import SandboxManager
@@ -27,7 +27,7 @@ def tutor_keys(engine: Engine) -> set[str]:
 
 
 def board(engine: Engine, student_id: str) -> dict:
-    flow, tutors = FlowStore(engine).get(), tutor_keys(engine)
+    flow, tutors = flow_for(engine, student_id), tutor_keys(engine)
     names = {a.key: a.name for a in AgentStore(engine).list()}
     with engine.connect() as c:
         lessons = {str(r.id): r.title for r in c.execute(text("SELECT id, title FROM lessons"))}
@@ -51,12 +51,14 @@ def _names(flow: Flow, keys) -> str:
 def move_task(deps: LlmDeps, manager: SandboxManager, run, task: Task, target: str, *, by_teacher: bool) -> str:
     """Переносит задание на этап target; возвращает итоговый этап. Ошибка — MoveError (код HTTP и текст)."""
     engine = deps.engine
-    flow, tasks, messages, jobs = FlowStore(engine).get(), TaskStore(engine), MessageStore(engine), JobStore(engine)
+    flow, tasks, messages, jobs = flow_for(engine, task.student_id), TaskStore(engine), MessageStore(engine), JobStore(engine)
     current = stage_of(task, flow)
     if flow.stage(target) is None:
         raise MoveError(422, "нет такого этапа")
     if target == current:
         return current
+    if is_math_student(engine, task.student_id):
+        return _move_math(tasks, task, current, target)
     if by_teacher:
         if target == START or current == DONE:
             raise MoveError(409, "в «К выполнению» не возвращаем, из «Готово» не выносим")
@@ -82,6 +84,20 @@ def move_task(deps: LlmDeps, manager: SandboxManager, run, task: Task, target: s
         raise MoveError(409, detail)
     _turn(deps, manager, run, task, target, flow, announce=current != START)
     return target
+
+
+def _move_math(tasks: TaskStore, task: Task, current: str, target: str) -> str:
+    """Доска math: в «Готово» переносит только тренажёр; «В работу» — без хода агента (задачи даёт тренажёр)."""
+    if target == DONE:
+        raise MoveError(409, "В «Готово» задание попадёт само, когда освоишь все темы урока.")
+    if current != START or target != MATH_WORK:
+        raise MoveError(409, "это задание дальше не переносится")
+    try:
+        tasks.set_status(task.id, "in_progress")
+    except ValueError as e:
+        raise MoveError(409, "задание изменилось одновременно — обнови доску") from e
+    tasks.set_stage(task.id, MATH_WORK)
+    return MATH_WORK
 
 
 def _turn(deps: LlmDeps, manager: SandboxManager, run, task: Task, stage: str, flow: Flow, announce=False) -> None:

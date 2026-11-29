@@ -4,7 +4,7 @@ from sqlalchemy import Engine, text
 from trainer.agents.store import AgentStore
 from trainer.classroom.groups import GroupStore
 from trainer.classroom.presence import PresenceStore
-from trainer.curriculum.flow import FlowStore, agent_for
+from trainer.curriculum.flow import MATH_FLOW, FlowStore, agent_for
 from trainer.curriculum.tasks import TaskStore
 from trainer.tutor.jobs import JobStore
 
@@ -35,7 +35,7 @@ def _agent_state(agent_key: str, tasks: list, running_tasks: set[str], lead: dic
     return "idle", None
 
 
-def room_for(engine: Engine, student, online: bool, tutors) -> dict:
+def room_for(engine: Engine, student, online: bool, tutors, flow=None) -> dict:
     room = {"seat": student.seat, "student": {"id": student.account_id, "name": student.name},
             "online": online, "lights": online, "agents": []}
     if not online:
@@ -43,7 +43,7 @@ def room_for(engine: Engine, student, online: bool, tutors) -> dict:
     tasks = TaskStore(engine).for_student(student.account_id)
     running = {j.task_id for j in JobStore(engine).running(student.account_id) if j.task_id}
     replies = _last_replies(engine, student.account_id)
-    flow, keys = FlowStore(engine).get(), {a.key for a in tutors}
+    flow, keys = flow or FlowStore(engine).get(), {a.key for a in tutors}
     lead = {t.id: agent_for(t, flow, keys) for t in tasks}
     for agent in tutors:
         state, task = _agent_state(agent.key, tasks, running, lead)
@@ -67,6 +67,9 @@ def office(engine: Engine, only_student: str | None = None) -> dict:
     # куда смотрит вкладка ученика — только преподавателю (табличка кабинета)
     attention = presence.current(list(online)) if only_student is None else {}
     tutors = AgentStore(engine).list(kind="tutor", enabled_only=True)
+    math = group.subject == "math"  # у математики в комнате — Математик, у остальных групп — их команда
+    tutors = [a for a in tutors if (a.key == "math") == math]
+    flow = MATH_FLOW if math else FlowStore(engine).get()
     rooms = []
     for seat in range(1, group.size + 1):
         student = students.get(seat)
@@ -75,8 +78,8 @@ def office(engine: Engine, only_student: str | None = None) -> dict:
         if student is None:
             rooms.append({"seat": seat, "student": None, "online": False, "lights": False, "agents": []})
         else:
-            room = room_for(engine, student, student.account_id in online, tutors)
+            room = room_for(engine, student, student.account_id in online, tutors, flow)
             if student.account_id in attention:
                 room["attention"] = attention[student.account_id]
             rooms.append(room)
-    return {"size": group.size, "group": group.name, "rooms": rooms}
+    return {"size": group.size, "group": group.name, "subject": group.subject, "rooms": rooms}
