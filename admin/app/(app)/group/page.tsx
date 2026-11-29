@@ -4,17 +4,19 @@ import { StudentLinks } from "@/components/StudentReview";
 import { Badge, Button, Card, ErrorBox, Field, FormRow, Input, Loading, Modal, PageTitle, Select, Table, Textarea }
   from "@/components/ui";
 import { api } from "@/lib/api";
-import { type Group, seatsView, sizeOptions, type Student } from "@/lib/group";
+import { type Group, groupChoices, seatsView, sizeOptions, type Student } from "@/lib/group";
 import { useApi } from "@/lib/hooks";
 
-type GroupResp = { group: Group | null; students: Student[] };
+type GroupResp = { group: Group | null; groups: Group[]; students: Student[] };
 
-function CreateGroup({ onDone }: { onDone: () => void }) {
+function CreateGroup({ onDone, first = true }: { onDone: () => void; first?: boolean }) {
   const [name, setName] = useState("");
   const [size, setSize] = useState(3);
   const [error, setError] = useState<Error | null>(null);
   return (
-    <Card title="Создать группу">
+    <Card title={first ? "Создать группу" : undefined}>
+      {!first && <p className="mb-3 text-sm text-zinc-500">Новая группа сразу станет текущей: ученики, уроки и офис —
+        её. Вернуться к другой группе можно переключателем.</p>}
       <ErrorBox error={error} />
       <FormRow>
         <Field label="Название" className="w-64"><Input value={name} onChange={(e) => setName(e.target.value)} /></Field>
@@ -106,12 +108,20 @@ export default function GroupPage() {
   const { data, error, reload } = useApi<GroupResp>("/group");
   const [size, setSize] = useState<number | null>(null);
   const [err, setErr] = useState<Error | null>(null);
+  const [creating, setCreating] = useState(false);
   if (!data) return <><ErrorBox error={error} /><Loading /></>;
   if (!data.group) return <><PageTitle>Группа</PageTitle><CreateGroup onDone={reload} /></>;
   const group = data.group;
+  const switchTo = (id: string) => api(`/group/${id}/activate`, { method: "POST" })
+    .then(() => { setSize(null); setErr(null); reload(); }, setErr);
   return (
     <>
       <PageTitle actions={<FormRow>
+        {data.groups.length > 1 && <Field label="Группа" className="w-48">
+          <Select value={group.id} onChange={(e) => switchTo(e.target.value)}>
+            {groupChoices(data.groups, group.id).map((g) => <option key={g.id} value={g.id}>{g.label}</option>)}
+          </Select></Field>}
+        <Button variant="secondary" onClick={() => setCreating(true)}>Новая группа</Button>
         <Field label="Учеников (комнат)" className="w-40">
           <Select value={size ?? group.size} onChange={(e) => setSize(Number(e.target.value))}>
             {sizeOptions().map((n) => <option key={n} value={n}>{n}</option>)}</Select></Field>
@@ -119,6 +129,9 @@ export default function GroupPage() {
           .then(() => { setSize(null); setErr(null); reload(); }, setErr)}>Сохранить</Button>}
       </FormRow>}>Группа «{group.name}»</PageTitle>
       <ErrorBox error={err} />
+      <Modal open={creating} title="Новая группа" onClose={() => setCreating(false)}>
+        <CreateGroup first={false} onDone={() => { setCreating(false); setSize(null); reload(); }} />
+      </Modal>
       <Card>
         <Table head={["Место", "Ученик", "Заметка", "Учебный пароль (ssh)", "Лимит", "Сервер", ""]}>
           {seatsView(group.size, data.students).map(({ seat, student }) => student

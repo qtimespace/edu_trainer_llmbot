@@ -79,4 +79,4 @@ def office(engine: Engine, only_student: str | None = None) -> dict:
             if student.account_id in attention:
                 room["attention"] = attention[student.account_id]
             rooms.append(room)
-    return {"size": group.size, "rooms": rooms}
+    return {"size": group.size, "group": group.name, "rooms": rooms}

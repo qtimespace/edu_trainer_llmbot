@@ -29,13 +29,14 @@ sh infra/deploy/sandbox-firewall.sh
 # 2) сеть песочниц: закреплённые мост и подсеть, без связи между контейнерами
 docker network inspect trainer-sandbox >/dev/null 2>&1 || docker network create --subnet 172.31.250.0/24 \
     -o com.docker.network.bridge.name=trbr-sandbox -o com.docker.network.bridge.enable_icc=false trainer-sandbox
-# 3) место ученика на диске: по ext4-образу на место группы (1–5), размер — HOME_SIZE; запись сверх него
+# 3) дом ученика на диске: по ext4-образу на дом (1–HOME_SLOTS, свой у каждого ученика во всех группах), размер — HOME_SIZE; запись сверх него
 #    не проходит, и один ученик не заполнит диск сервера (образы разрежённые — место занимается по мере записи)
 #    Docker сам loop-устройства не подключает (`o=loop` → «loop: invalid argument»): образ монтирует хост (fstab),
 #    том Docker — bind на точку монтирования
 HOME_SIZE=${HOME_SIZE:-500M}
+HOME_SLOTS=${HOME_SLOTS:-10}  # домов — столько же, сколько HOME_SLOTS в classroom/groups.py и томов API в compose
 mkdir -p /srv/trainer/homes
-for seat in 1 2 3 4 5; do
+for seat in $(seq 1 "$HOME_SLOTS"); do
     img=/srv/trainer/homes/seat$seat.img mnt=/srv/trainer/homes/seat$seat vol=trainer-home-seat$seat
     if [ ! -f "$img" ]; then
         truncate -s "$HOME_SIZE" "$img"

@@ -18,7 +18,7 @@ export default function OfficePage() {
   return (
     <>
       <PageTitle actions={<Badge tone={online ? "green" : "gray"}>в сети {online} из {
-        data.rooms.filter((r) => r.student).length}</Badge>}>Офис</PageTitle>
+        data.rooms.filter((r) => r.student).length}</Badge>}>Офис{data.group ? ` · группа «${data.group}»` : ""}</PageTitle>
       <ErrorBox error={error} />
       <div className="flex flex-col gap-4 xl:flex-row">
         <div className="min-w-0 flex-1">

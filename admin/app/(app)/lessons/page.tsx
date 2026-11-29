@@ -10,13 +10,14 @@ import type { Lesson } from "@/lib/lessons";
 export default function LessonsPage() {
   const router = useRouter();
   const { data, error } = useApi<Lesson[]>("/lessons");
+  const group = useApi<{ group: { name: string } | null }>("/group").data?.group;
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [err, setErr] = useState<Error | null>(null);
   if (!data) return <><ErrorBox error={error} /><Loading /></>;
   return (
     <>
-      <PageTitle actions={<a href="#new"><Button variant="secondary">+ Новый урок</Button></a>}>Уроки</PageTitle>
+      <PageTitle actions={<a href="#new"><Button variant="secondary">+ Новый урок</Button></a>}>Уроки{group ? ` · группа «${group.name}»` : ""}</PageTitle>
       <Card className="mb-4">
         {data.length === 0 && <Empty>Уроков пока нет</Empty>}
         <ol className="space-y-1">

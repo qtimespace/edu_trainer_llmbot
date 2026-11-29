@@ -58,6 +58,11 @@ services:
       - /srv/trainer/homes/seat3:/homes/seat3:ro
       - /srv/trainer/homes/seat4:/homes/seat4:ro
       - /srv/trainer/homes/seat5:/homes/seat5:ro
+      - /srv/trainer/homes/seat6:/homes/seat6:ro
+      - /srv/trainer/homes/seat7:/homes/seat7:ro
+      - /srv/trainer/homes/seat8:/homes/seat8:ro
+      - /srv/trainer/homes/seat9:/homes/seat9:ro
+      - /srv/trainer/homes/seat10:/homes/seat10:ro
     read_only: true
     tmpfs: [/tmp]
     security_opt: ["no-new-privileges:true"]
