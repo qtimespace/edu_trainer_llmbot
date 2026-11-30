@@ -116,3 +116,27 @@ def test_math_office_has_only_the_mathematician(teacher, api):
     office = teacher.get("/office").json()
     assert office["subject"] == "math"
     assert [a["key"] for a in office["rooms"][0]["agents"]] == ["math"]
+
+
+def test_teacher_sees_lesson_content_with_answers(teacher):
+    _math_group_with_kid(teacher)
+    teacher.post("/lessons/load-course")
+    lessons = teacher.get("/lessons").json()
+    body = teacher.get(f"/lessons/{lessons[0]['id']}/course").json()
+    assert body["n"] == 1 and body["goal"]
+    assert [t["title"] for t in body["topics"]][0] == "Сравнение чисел со знаком"
+    first = body["topics"][0]
+    assert "числовую прямую" in first["explanation"] and first["count"] >= 25
+    assert first["problems"][0]["answer"] and first["problems"][0]["text"]
+    final = teacher.get(f"/lessons/{lessons[11]['id']}/course").json()
+    assert final["final"] is True and final["topics"] == []
+
+
+def test_lesson_content_404_for_own_lesson_and_teacher_only(teacher, api):
+    _math_group_with_kid(teacher)
+    own = teacher.post("/lessons", json={"title": "Свой", "description": ""}).json()
+    assert teacher.get(f"/lessons/{own['id']}/course").status_code == 404
+    teacher.post("/lessons/load-course")
+    lesson = teacher.get("/lessons").json()[0]
+    kid = TestClient(app)
+    assert kid.get(f"/lessons/{lesson['id']}/course").status_code in (401, 403)

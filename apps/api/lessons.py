@@ -52,6 +52,31 @@ def list_lessons(engine: Engine = Depends(engine_dep)) -> list[dict]:
     return [{**asdict(x), "review": is_review(group, x)} for x in LessonStore(engine).list()]
 
 
+@router.get("/lessons/{lesson_id}/course")
+def lesson_content(lesson_id: str, engine: Engine = Depends(engine_dep)) -> dict:
+    """Содержание урока курса для преподавателя: темы, объяснения с чертежами, банк задач с правильными ответами."""
+    from trainer.maths.course import load_course
+    lesson = _lesson_or_404(engine, lesson_id)
+    group = next((g for g in GroupStore(engine).groups() if g.id == lesson.group_id), None)
+    if lesson.course_lesson is None or group is None or not group.course:
+        raise HTTPException(status_code=404, detail="урок не из курса")
+    course = load_course(group.course)
+    cl = course.lesson(lesson.course_lesson)
+    if cl is None:
+        raise HTTPException(status_code=404, detail="урок не из курса")
+    topics = []
+    for key in cl.topics:
+        t, problems = course.topics[key], course.problems_for(key)
+        topics.append({"key": key, "title": t.title, "grade": t.grade, "explanation": t.explanation,
+                       "figures": {k: f.model_dump() for k, f in t.figures.items()},
+                       "prereqs": [course.topics[p].title for p in t.prereqs if p in course.topics],
+                       "count": len(problems),
+                       "problems": [{"id": p.id, "text": p.text, "answer": p.answer.value, "choices": p.answer.choices,
+                                     "kind": p.answer.kind, "source": p.source,
+                                     "figure": p.figure.model_dump() if p.figure else None} for p in problems]})
+    return {"n": cl.n, "title": cl.title, "goal": cl.goal, "review": cl.review, "final": cl.final, "topics": topics}
+
+
 @router.post("/lessons/load-course")
 def load_course(engine: Engine = Depends(engine_dep)) -> dict:
     """Программа курса группы math — уроками (уже загруженные не повторяются)."""

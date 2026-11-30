@@ -7,6 +7,7 @@ import { api, isUuid } from "@/lib/api";
 import type { Student } from "@/lib/group";
 import { useApi } from "@/lib/hooks";
 import { canApprove, type Check, groupByStudent, type Lesson, STATUS_LABEL, type TeacherTask } from "@/lib/lessons";
+import { LessonContent } from "@/components/LessonContent";
 
 type Agent = { key: string; name: string; kind: string; enabled: boolean };
 
@@ -84,6 +85,7 @@ export default function LessonPage({ params }: { params: Promise<{ id: string }>
       </>}>{current.title}</PageTitle>
       <ErrorBox error={error} />
       {current.prep_status === "failed" && <ErrorBox error={`Подготовка не удалась:\n${current.prep_error}`} />}
+      {current.course_lesson != null && <LessonContent lessonId={id} />}
       <Card title="Описание урока" className="mb-4" actions={description !== null && description !== current.description
         ? <Button variant="secondary" onClick={() => api(`/lessons/${id}`, { method: "PUT", body: { description } })
           .then(() => { setDescription(null); lesson.reload(); }, setError)}>Сохранить</Button> : null}>
