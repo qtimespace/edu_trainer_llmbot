@@ -16,6 +16,15 @@ for u in lobby student; do
     chmod 0750 "/home/$u"
 done
 rm -rf /home/lost+found 2>/dev/null || true
+# Сервер lab — этот же контейнер, его ключ меняется с пересборкой образа, а known_hosts lobby лежит в томе /home и
+# переживает «Пересоздать сервер»: ssh отказывал «Host key for lab has changed», а шлюз lobby не даёт удалить запись.
+if [ -f /home/lobby/.ssh/known_hosts ]; then
+    for h in lab 127.0.0.1 localhost; do
+        ssh-keygen -q -R "$h" -f /home/lobby/.ssh/known_hosts >/dev/null 2>&1 || true
+    done
+    rm -f /home/lobby/.ssh/known_hosts.old
+    chown lobby:lobby /home/lobby/.ssh/known_hosts 2>/dev/null || true
+fi
 mkdir -p /run/sshd
 /usr/sbin/sshd
 exec sleep infinity
