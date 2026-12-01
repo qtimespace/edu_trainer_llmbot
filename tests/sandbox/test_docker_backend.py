@@ -154,3 +154,20 @@ def test_seat_volumes_mountable():
     for v in seats:
         client.containers.run("trainer-sandbox:1", entrypoint=["df", "/home"], volumes={v.name: {"bind": "/home"}},
                               network_mode="none", remove=True)
+
+
+def test_ssh_to_lab_works_after_host_key_changed(box):
+    """known_hosts lobby лежит в томе /home и переживает пересоздание, а ключ сервера lab меняется с пересборкой
+    образа: ssh отказывал «Host key for lab has changed», а шлюз lobby не даёт удалить старую запись."""
+    backend, name = box
+    stale = ("ssh-keygen -q -t ed25519 -N '' -f /tmp/old && mkdir -p ~/.ssh && "
+             "echo \"lab $(cut -d' ' -f1,2 /tmp/old.pub)\" >> ~/.ssh/known_hosts")
+    assert backend.exec(name, ["bash", "-c", stale], user="lobby", timeout_s=20).exit_code == 0
+    container = backend._client.containers.get(name)
+    volume = next(m["Name"] for m in container.attrs["Mounts"] if m["Destination"] == "/home")
+    backend.remove(name, volume, wipe=False)  # «Пересоздать сервер»: дом остаётся
+    backend.ensure(name, {"LESSON_PASSWORD": "kot-les-dom"}, volume)
+    time.sleep(1)
+    r = backend.exec(name, ["bash", "-lc", "sshpass -p kot-les-dom ssh -o StrictHostKeyChecking=accept-new student@lab whoami"],
+                     user="lobby", timeout_s=20)
+    assert r.exit_code == 0 and "student" in r.output, r.output
