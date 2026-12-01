@@ -82,7 +82,7 @@ def parse_number(s: str) -> sympy.Rational | None:
     return value
 
 
-_LAT_UNIT = str.maketrans("aceopxykmt", "асеорхукмт")  # «м/c» с латинской c — та же единица
+_LAT_UNIT = str.maketrans("aceopxykmthb", "асеорхукмтнв")  # «м/c» с латинской c — та же единица
 _NUM_TAIL = re.compile(r"^([-+]?\d(?:[\d.,/ ]*\d)?)\s*(\D.*)?$")
 
 
@@ -155,8 +155,8 @@ def _check_number(a: Answer, raw: str) -> Verdict:
     try:
         stripped = _strip_units(raw, a.units)
     except ForeignUnit as e:  # не «неверно»: число может быть верным в других единицах — просим перевести
-        return Verdict("unclear", f"Ответ нужен в {a.units[0]}, а у тебя — в «{e}»: переведи в {a.units[0]} и "
-                                  "запиши число.")
+        return Verdict("unclear", f"Ответ нужен в единицах «{a.units[0]}», а у тебя — «{e}»: переведи в "
+                                  f"«{a.units[0]}» и запиши число.")
     got, want = parse_number(stripped), parse_number(a.value)
     if got is None:
         return Verdict("unclear", UNCLEAR_HINT)

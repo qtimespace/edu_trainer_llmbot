@@ -162,3 +162,14 @@ def test_answer_in_other_units_asks_to_convert_and_is_not_counted(raw, unit):
 
 def test_negative_optical_power():
     assert check(Answer(kind="number", value="-2", units=["дптр"]), "−2 дптр").status == "right"
+
+
+@pytest.mark.parametrize("raw,units", [("5H", ["Н"]), ("220 B", ["В"]), ("5 кн", ["кН"])])
+def test_latin_lookalike_unit_letters_are_the_same_unit(raw, units):
+    value = raw.split()[0].rstrip("HB") if " " in raw else raw.rstrip("H")
+    assert check(Answer(kind="number", value=value, units=units), raw).status == "right"
+
+
+def test_foreign_unit_hint_names_the_unit_in_quotes():
+    hint = check(Answer(kind="number", value="90", units=["градусов"]), "90 рад").hint
+    assert "«градусов»" in hint
