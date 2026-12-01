@@ -92,3 +92,33 @@ class Recorder:
         except Exception as e:  # noqa: BLE001
             if self._on_error:
                 self._on_error(e)
+
+
+class TerminalSessions:
+    """Журнал подключений терминала: открыто, закрыто, кто закрыл — client (браузер, с кодом WebSocket: 1001 — ушли
+    со страницы, 1006 — связь оборвалась), shell (оболочка завершилась), server (API остановили), error. Сессия без
+    closed_at — API перезапустили, не дав её закрыть (выкладка). Хранится KEEP_DAYS дней."""
+    KEEP_DAYS = 30
+
+    def __init__(self, engine: Engine):
+        self._engine = engine
+
+    def open(self, account_id: str) -> int:
+        with self._engine.begin() as c:
+            c.execute(text("DELETE FROM terminal_sessions WHERE opened_at < now() - make_interval(days => :d)"),
+                      {"d": self.KEEP_DAYS})
+            return c.execute(text("INSERT INTO terminal_sessions (account_id) VALUES (CAST(:a AS uuid)) RETURNING id"),
+                             {"a": account_id}).scalar_one()
+
+    def close(self, session_id: int, reason: str, code: int | None = None, detail: str | None = None) -> None:
+        with self._engine.begin() as c:
+            c.execute(text("""UPDATE terminal_sessions SET closed_at = now(), reason = :r, code = :c, detail = :d
+                              WHERE id = :id AND closed_at IS NULL"""),
+                      {"id": session_id, "r": reason, "c": code, "d": (detail or "")[:500] or None})
+
+    def recent(self, account_id: str, limit: int = 50) -> list[dict]:
+        with self._engine.connect() as c:
+            rows = c.execute(text("""SELECT opened_at, closed_at, reason, code, detail FROM terminal_sessions
+                                     WHERE account_id = CAST(:a AS uuid) ORDER BY id DESC LIMIT :n"""),
+                             {"a": account_id, "n": limit})
+            return [dict(r._mapping) for r in rows]

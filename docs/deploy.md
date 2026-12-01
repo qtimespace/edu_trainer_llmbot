@@ -26,10 +26,13 @@ sh infra/deploy/deploy.sh   # экран и сеть песочниц, мест�
 `deploy.sh` ставит `trainer-autodeploy.timer`: раз в минуту сервер делает `git fetch` ветки `main` и, если там новый
 коммит и CI GitHub по нему зелёный (`.github/workflows/ci.yml`), — `git reset --hard` на него и `deploy.sh`.
 Красный CI или упавший `deploy.sh` — коммит пропускается до следующего. Ключей в GitHub нет: репозиторий публичный.
+Выкладка перезапускает API (рвутся терминалы и чаты), поэтому, пока кто-то из учеников в сети (пинг панели за 3 минуты),
+коммит ждёт конца урока — но не дольше 4 часов от коммита.
 
 ```sh
-journalctl -u trainer-autodeploy -n 50     # что выкладывалось
+journalctl -u trainer-autodeploy -n 50     # что выкладывалось и что ждёт
 cat /srv/trainer/deployed                  # выложенный коммит
+touch /srv/trainer/deploy-now              # выложить ждущий коммит сейчас, не дожидаясь конца урока
 ```
 
 ## 3. Проверки на сервере

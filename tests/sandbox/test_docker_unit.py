@@ -143,3 +143,17 @@ def test_terminal_shell_speaks_utf8_so_russian_letters_are_not_cut_in_half():
         exec_start=lambda *a, **k: socket.socketpair()[0])
     b.attach_tty("box", "lobby")
     assert seen["environment"]["LANG"] == "C.UTF-8"
+
+
+def test_terminal_runs_in_a_persistent_tmux_session_with_our_config():
+    """Обрыв WebSocket (сеть, выкладка) не должен убивать ssh на lab: терминал — клиент постоянной сессии tmux,
+    новое подключение подхватывает её (-A) и отцепляет застрявшего старого клиента (-D). Конфиг — только наш (-f):
+    в нём отключены клавиши tmux, иначе Ctrl+B : обошёл бы шлюз входа."""
+    seen = {}
+    b = _backend()
+    b._client.api = SimpleNamespace(
+        exec_create=lambda name, cmd, **kw: seen.update(cmd=cmd) or {"Id": "e1"},
+        exec_start=lambda *a, **k: socket.socketpair()[0])
+    b.attach_tty("box", "lobby")
+    script = seen["cmd"][-1]
+    assert "exec tmux -f /etc/trainer/tmux.conf -u new-session -A -D -s main" in script

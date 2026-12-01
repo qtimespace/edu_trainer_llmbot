@@ -8,6 +8,15 @@ BRANCH=${DEPLOY_BRANCH:-main}
 DEPLOYED=/srv/trainer/deployed   # последний выложенный коммит
 FAILED=/srv/trainer/failed       # коммит, который не выкладываем повторно (красный CI или упавший deploy.sh)
 NO_CI_WAIT=900                   # нет ни одной проверки CI спустя 15 минут — выкладываем без неё
+HELD=/srv/trainer/held           # коммит, который ждёт конца урока (чтобы не писать в журнал каждую минуту)
+NOW=/srv/trainer/deploy-now      # выложить, не дожидаясь конца урока
+HOLD_MAX=14400                   # дольше 4 часов от коммита не ждём
+
+students_online() {  # ученики с пингом панели за 3 минуты; БД недоступна — 0 (выкладка не должна застрять навсегда)
+    docker compose -f infra/docker/docker-compose.yml --env-file infra/docker/.env exec -T postgres \
+        psql -U trainer -d trainer -tAc "SELECT count(*) FROM presence p JOIN accounts a ON a.id = p.account_id
+            WHERE a.role = 'student' AND p.last_seen > now() - interval '3 minutes'" 2>/dev/null | tr -dc 0-9 | grep . || echo 0
+}
 
 ci_state() {  # success | pending | failure — по check-runs коммита в GitHub
     curl -fsS -H 'Accept: application/vnd.github+json' "https://api.github.com/repos/$REPO/commits/$1/check-runs" |
@@ -38,6 +47,14 @@ main() {  # тело в функции: git reset меняет этот файл
         failure) echo "CI красный — $new не выкладываю"; echo "$new" > "$FAILED"; exit 0 ;;
         *) exit 0 ;;  # CI ещё идёт
     esac
+    # Выкладка перезапускает API — у учеников рвутся терминалы и чаты. Пока кто-то из учеников в сети, ждём конца урока
+    # (не дольше HOLD_MAX от коммита — вкладку могли забыть открытой). Выложить сразу: touch /srv/trainer/deploy-now
+    online=$(students_online)
+    if [ "$online" -gt 0 ] && [ ! -e "$NOW" ] && [ $(( $(date +%s) - $(git log -1 --format=%ct "$new") )) -lt $HOLD_MAX ]; then
+        [ "$(cat "$HELD" 2>/dev/null)" = "$new" ] || { echo "$new ждёт: учеников в сети — $online"; echo "$new" > "$HELD"; }
+        exit 0
+    fi
+    rm -f "$NOW" "$HELD"
     echo "выкладываю $new: $(git log -1 --format=%s "$new")"
     git reset -q --hard "$new"  # infra/docker/.env не в git — остаётся
     if sh infra/deploy/deploy.sh; then

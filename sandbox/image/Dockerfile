@@ -8,7 +8,7 @@ ENV LANG=C.UTF-8
 
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
         bash coreutils nano vim less procps curl ca-certificates git python3 nodejs npm \
-        openssh-client openssh-server sshpass iputils-ping iproute2 tree file man-db \
+        openssh-client openssh-server sshpass iputils-ping iproute2 tree file man-db tmux \
     && rm -rf /var/lib/apt/lists/* \
     && useradd -m -s /bin/bash lobby \
     && useradd -m -s /bin/bash student \
@@ -21,9 +21,10 @@ COPY motd /etc/motd
 COPY lobby_profile /etc/trainer-skel/lobby.bash_profile
 COPY entrypoint.sh /usr/local/bin/entrypoint.sh
 COPY lobby-gate /usr/local/bin/lobby-gate
+COPY tmux.conf /etc/trainer/tmux.conf
 RUN chmod 0755 /usr/local/bin/entrypoint.sh /usr/local/bin/lobby-gate \
     && cat /etc/profile.d/trainer-history.sh >> /etc/bash.bashrc \
-    && chmod 0644 /etc/trainer-skel/lobby.bash_profile \
+    && chmod 0644 /etc/trainer-skel/lobby.bash_profile /etc/trainer/tmux.conf \
     && ssh-keygen -A
 
 ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]

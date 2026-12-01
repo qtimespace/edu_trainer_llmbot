@@ -127,6 +127,10 @@ def test_disk_cap_and_tty_session_cleanup():
         r = backend.exec(name, ["dd", "if=/dev/zero", "of=/home/student/big", "bs=1M", "count=200"], user="student",
                          timeout_s=20)
         assert r.exit_code != 0 and "space" in r.output
+        tty = backend.attach_tty(name, "lobby")  # сессия tmux: её сервер и оболочка входа живут между подключениями
+        time.sleep(1)
+        tty.close()
+        time.sleep(1.5)
         before = backend.exec(name, ["sh", "-c", "ps -e --no-headers | wc -l"], user="root", timeout_s=5).output
         for _ in range(5):
             tty = backend.attach_tty(name, "lobby")
@@ -135,7 +139,7 @@ def test_disk_cap_and_tty_session_cleanup():
             tty.close()
         time.sleep(1.5)
         after = backend.exec(name, ["sh", "-c", "ps -e --no-headers | wc -l"], user="root", timeout_s=5).output
-        assert int(after) <= int(before) + 1
+        assert int(after) <= int(before) + 1  # клиенты tmux не копятся
         r = backend.exec(name, ["bash", "-c", "setsid sleep 100 &"], user="student", timeout_s=3)
         assert r.exit_code == 0  # и не висит до таймаута клиента docker
     finally:
@@ -171,3 +175,44 @@ def test_ssh_to_lab_works_after_host_key_changed(box):
     r = backend.exec(name, ["bash", "-lc", "sshpass -p kot-les-dom ssh -o StrictHostKeyChecking=accept-new student@lab whoami"],
                      user="lobby", timeout_s=20)
     assert r.exit_code == 0 and "student" in r.output, r.output
+
+
+def _screen(tty, seconds: float) -> bytes:
+    out, end = b"", time.time() + seconds
+    while time.time() < end:
+        out += tty.read(0.1) or b""
+    return out
+
+
+def test_terminal_session_survives_reconnect(box):
+    """Обрыв соединения (сеть, перезапуск API) не выкидывает с сервера lab: новое подключение — в ту же сессию."""
+    backend, name = box
+    tty = backend.attach_tty(name, "lobby")
+    for line in (b"ssh student@lab\r", b"yes\r", b"kot-les-dom\r"):
+        tty.write(line)
+        time.sleep(1.5)
+    tty.close()  # вкладку закрыли / связь оборвалась
+    time.sleep(1)
+    again = backend.attach_tty(name, "lobby")
+    again.write(b"whoami > /home/student/again.txt\r")
+    time.sleep(1.5)
+    again.close()
+    r = backend.exec(name, ["cat", "/home/student/again.txt"], user="root", timeout_s=10)
+    assert r.output.strip() == "student", r.output
+
+
+def test_tmux_keys_do_not_escape_the_lobby_gate(box):
+    """Ctrl+B : (командная строка tmux) и Ctrl+B c (новое окно) не дают оболочку в обход шлюза входа."""
+    backend, name = box
+    tty = backend.attach_tty(name, "lobby")
+    time.sleep(1)
+    tty.write(b"\x02:new-window 'touch /home/lobby/esc1'\r")
+    time.sleep(0.5)
+    tty.write(b"\x02c")
+    time.sleep(0.5)
+    tty.write(b"touch /home/lobby/esc2\r")
+    screen = _screen(tty, 1.5)
+    tty.close()
+    files = backend.exec(name, ["ls", "/home/lobby"], user="root", timeout_s=10).output
+    assert "esc1" not in files and "esc2" not in files, files
+    assert "ssh student@lab" in screen.decode("utf-8", "replace")  # подсказка шлюза — ввод попал в шлюз

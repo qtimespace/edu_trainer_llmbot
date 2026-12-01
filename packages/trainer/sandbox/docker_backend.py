@@ -20,6 +20,7 @@ CAPS = ["CHOWN", "SETUID", "SETGID", "AUDIT_WRITE", "SYS_CHROOT", "DAC_OVERRIDE"
 _LOCK = threading.Lock()  # ensure одного контейнера из двух потоков (вход + терминал) не должен создать дубль
 BRIDGE, SUBNET = "trbr-sandbox", "172.31.250.0/24"
 OUTPUT_CAP = 65536
+TMUX = "tmux -f /etc/trainer/tmux.conf -u new-session -A -D -s main"
 # вывод команды — через файл: процесс, ушедший в фон (setsid, nohup … &), не держит поток exec открытым
 _EXEC = ('f=$(mktemp); timeout -k 2 "$0" "$@" >"$f" 2>&1; rc=$?; head -c ' + str(OUTPUT_CAP)
          + ' "$f"; rm -f "$f"; exit $rc')
@@ -77,7 +78,7 @@ class DockerTty:
         except OSError:
             pass
         on_close, self._on_close = self._on_close, None
-        if on_close is not None:  # docker не убивает процессы exec при отключении клиента — убиваем сами
+        if on_close is not None:  # docker не завершает процессы exec при отключении — отцепляем клиента tmux сами
             try:
                 on_close()
             except Exception:  # noqa: BLE001
@@ -183,8 +184,10 @@ class DockerBackend:
         api = self._client.api
         token = uuid.uuid4().hex
         pidfile = f"/tmp/.tty-{token}"
-        # оболочка запоминает свой номер сессии: при закрытии вкладки завершаем её вместе с ssh и всем, что запущено
-        exec_id = api.exec_create(name, ["bash", "-c", f"echo $$ > {pidfile}; exec bash -l"], stdin=True, tty=True,
+        # Терминал — клиент постоянной сессии tmux (sandbox/image/tmux.conf): обрыв соединения (сеть, выкладка API)
+        # не рвёт ssh на lab, новое подключение возвращается в ту же сессию (-A) и отцепляет застрявшего клиента (-D).
+        # Клиент запоминает номер своей сессии процессов: при закрытии завершаем только его, сервер tmux живёт дальше.
+        exec_id = api.exec_create(name, ["bash", "-c", f"echo $$ > {pidfile}; exec {TMUX}"], stdin=True, tty=True,
                                   user=user, workdir=f"/home/{user}", environment={"TERM": "xterm-256color", "LANG": "C.UTF-8"})["Id"]
         sock = api.exec_start(exec_id, socket=True, tty=True)
 

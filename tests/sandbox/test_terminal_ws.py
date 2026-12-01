@@ -102,3 +102,38 @@ def test_ws_rejects_foreign_or_anonymous(world, who, headers):
         ws.receive_bytes()
     assert e.value.code in (4401, 4403)
     assert world.ttys == []
+
+
+def _sessions(api):
+    from trainer.sandbox.termlog import TerminalSessions
+    kid = AccountStore(api).by_login("kid1")
+    deadline = time.time() + 3
+    while time.time() < deadline:
+        rows = TerminalSessions(api).recent(kid.id)
+        if rows and rows[0]["closed_at"] is not None:
+            return rows
+        time.sleep(0.05)
+    return TerminalSessions(api).recent(kid.id)
+
+
+def test_shell_exit_closes_with_its_own_code_so_the_panel_does_not_reconnect(world, api):
+    """Оболочка завершилась (exit на входе, другая вкладка забрала сессию) — код 4000: панель не переподключается
+    сама. Обрыв сети такого кода не даёт — по нему панель переподключается."""
+    with pytest.raises(WebSocketDisconnect) as e, _kid().websocket_connect("/ws/terminal", headers=ORIGIN) as ws:
+        ws.send_bytes(b"x")
+        ws.receive_bytes()
+        world.ttys[0].closed = True
+        ws.receive_bytes()
+    assert e.value.code == 4000
+    assert _sessions(api)[0]["reason"] == "shell"
+
+
+def test_every_disconnect_is_journaled_with_who_closed_it(world, api):
+    """Почему выкинуло — видно потом: кто закрыл соединение и с каким кодом (браузер, оболочка, сервер)."""
+    with _kid().websocket_connect("/ws/terminal", headers=ORIGIN) as ws:
+        ws.send_bytes(b"x")
+        ws.receive_bytes()
+        ws.close(code=1001)
+    rows = _sessions(api)
+    assert len(rows) == 1 and rows[0]["reason"] == "client" and rows[0]["code"] == 1001
+    assert rows[0]["opened_at"] <= rows[0]["closed_at"]
