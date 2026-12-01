@@ -85,3 +85,11 @@ def test_teacher_adds_direct_model_with_effort(teacher):
             "context_window": 1000000, "pricing": {"input": 0.1, "output": 0.5}, "effort": "low"}
     r = teacher.put("/settings/llm/models/anthropic/claude-haiku-5-5", json=body)
     assert r.status_code == 200 and r.json()["effort"] == "low"
+
+
+def test_tiny_context_window_is_refused(teacher):
+    """Окно «1» (хотели «1 млн») отсекало модель у всех агентов: «Агент сейчас не смог ответить» на каждый ход."""
+    body = {"provider": "zai", "model": "glm-5.4", "capabilities": ["reasoning"], "context_window": 1,
+            "pricing": {"input": 1.0, "output": 10.0}}
+    r = teacher.put("/settings/llm/models/zai/glm-5.4", json=body)
+    assert r.status_code == 422 and "в токенах" in str(r.json()["detail"])

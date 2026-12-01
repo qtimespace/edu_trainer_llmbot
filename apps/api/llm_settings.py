@@ -19,6 +19,7 @@ from trainer.settings import Settings
 
 router = APIRouter(prefix="/settings/llm", dependencies=[Depends(teacher_dep)])
 _KEY = re.compile(r"^[a-z]+/[A-Za-z0-9._:-]+$")
+MIN_CONTEXT = 1000
 EDITABLE = {"provider", "model", "capabilities", "context_window", "pricing", "enabled", "thinking", "limits",
             "max_tokens_param", "effort"}
 OFFERS_URL = {"openrouter": "https://openrouter.ai/api/v1/models", "hf": "https://router.huggingface.co/v1/models",
@@ -99,6 +100,9 @@ def save_model(key: str, body: dict = Body(...), engine: Engine = Depends(engine
         spec = ModelSpec.model_validate({**fields, "key": key})
     except ValidationError as e:
         raise HTTPException(status_code=422, detail=[err["msg"] for err in e.errors()]) from e
+    if spec.context_window < MIN_CONTEXT:  # «1» вместо «1 млн» отсекало модель у всех агентов
+        raise HTTPException(status_code=422, detail=f"окно контекста — в токенах, не меньше {MIN_CONTEXT} "
+                                                    "(например, 128000 или 1000000)")
     if key.split("/", 1)[0] != spec.provider or spec.provider not in PROVIDERS:
         raise HTTPException(status_code=422, detail=f"ключ начинается с провайдера ({', '.join(PROVIDERS)})")
     return ModelCatalog(engine).save(spec, author=who.login).model_dump(exclude={"api_key_env", "base_url"})

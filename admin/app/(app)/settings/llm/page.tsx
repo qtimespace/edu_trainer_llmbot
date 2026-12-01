@@ -32,11 +32,11 @@ function OfferRow({ offer: o, add }: { offer: Offer; add: (o: Offer, manual?: Ma
   const [m, setM] = useState({ input: "", output: "", context_window: "" });
   const num = (v: string) => (v.trim() === "" ? NaN : Number(v.replace(",", ".")));
   const manual = { input: num(m.input), output: num(m.output), context_window: num(m.context_window) };
-  const ok = (o.pricing || (manual.input >= 0 && manual.output >= 0)) && (o.context_window || manual.context_window > 0);
+  const ok = (o.pricing || (manual.input >= 0 && manual.output >= 0)) && (o.context_window || manual.context_window >= 1000);
   const cell = (k: keyof typeof m, ph: string) => <Input className="w-24" value={m[k]} placeholder={ph}
     onChange={(e) => setM({ ...m, [k]: e.target.value })} />;
   return <tr><td className="font-mono text-xs">{o.model}</td>
-    <td>{o.context_window ?? cell("context_window", "окно")}</td>
+    <td>{o.context_window ?? <span title="окно контекста в токенах: 128000, 1000000 — не в миллионах">{cell("context_window", "токенов: 128000")}</span>}</td>
     <td>{o.pricing ? `$${o.pricing.input} / $${o.pricing.output}`
       : <span className="flex gap-1">{cell("input", "вход $")}{cell("output", "выход $")}</span>}</td>
     <td><Button variant="secondary" disabled={!ok} onClick={() => add(o, manual)}>Добавить</Button></td></tr>;
