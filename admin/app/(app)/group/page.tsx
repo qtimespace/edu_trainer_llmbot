@@ -25,7 +25,7 @@ function CreateGroup({ onDone, first = true }: { onDone: () => void; first?: boo
         <Field label="Учеников (комнат)" className="w-40">
           <Select value={size} onChange={(e) => setSize(Number(e.target.value))}>
             {sizeOptions().map((n) => <option key={n} value={n}>{n}</option>)}</Select></Field>
-        <Field label="Тематика" className="w-56" hint={subject === "math" ? "Курс «Математика 8 класс», без терминала" : undefined}>
+        <Field label="Тематика" className="w-56" hint={subject === "math" ? "Математика и физика 8 класса, без терминала" : undefined}>
           <Select value={subject} onChange={(e) => setSubject(e.target.value as "it" | "math")}>
             {SUBJECTS.map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}</Select></Field>
         <Button disabled={!name} onClick={() => api("/group", { method: "POST", body: { name, size, subject } })

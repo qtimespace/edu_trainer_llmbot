@@ -135,8 +135,10 @@ def test_progress_for_student(world):
     kid, task = world["kid"], world["task"]
     pid = kid.get(f"/me/tasks/{task}/math").json()["problem"]["id"]
     kid.post(f"/me/tasks/{task}/math/answer", json={"answer": _right(pid)})
-    lessons = kid.get("/me/math/progress").json()["lessons"]
-    assert [x["n"] for x in lessons] == [1]
+    courses = kid.get("/me/math/progress").json()["courses"]
+    assert [(c["key"], c["subject"]) for c in courses] == [("math8", "Математика"), ("phys8", "Физика")]
+    lessons = courses[0]["lessons"]
+    assert [x["n"] for x in lessons] == [1] and courses[1]["lessons"] == []
     assert sum(t["attempts"] for t in lessons[0]["topics"]) == 1
 
 
@@ -230,3 +232,85 @@ def test_teacher_sees_students_own_subject_and_analyze_is_409(world):
     assert board["subject"] == "math"
     r = world["teacher"].post(f"/group/students/{world['kid_id']}/tasks/{world['task']}/analyze")
     assert r.status_code == 409
+
+
+# ── физика: второй курс той же группы ────────────────────────────────────────────────────────────────────────────
+def _answer(course: str, problem_id: str, right: bool = True) -> str:
+    p = load_course(course).problem(problem_id)
+    if right:
+        return p.answer.value
+    return {"number": "123456", "choice": "Г" if p.answer.value != "Г" else "А"}.get(p.answer.kind, "zzz")
+
+
+def _phys_task(world) -> str:
+    t = world["teacher"]
+    assert t.post("/lessons/load-course", json={"course": "phys8"}).json() == {"added": len(load_course("phys8").lessons)}
+    phys = [x for x in t.get("/lessons").json() if x["course"] == "phys8"]
+    assert phys[0]["position"] == 101 and phys[0]["title"].startswith("Урок 1.") and phys[0]["review"] is True
+    t.post(f"/lessons/{phys[0]['id']}/prepare", json={})
+    t.post(f"/lessons/{phys[0]['id']}/approve", json={"student_id": world["kid_id"]})
+    task = next(x for x in t.get(f"/lessons/{phys[0]['id']}/tasks").json() if x["student_id"] == world["kid_id"])
+    assert task["agent_key"] == "phys"
+    return task["id"]
+
+
+def test_physics_lesson_gives_only_physics_problems_and_the_physicist(world):
+    kid, task = world["kid"], _phys_task(world)
+    body = kid.get(f"/me/tasks/{task}/math").json()
+    assert body["subject"] == "Физика" and body["tutor"] == "Физик"
+    assert all(t["key"].startswith("ph_") for t in body["topics"])
+    topics = {body["problem"]["topic"]} | {kid.post(f"/me/tasks/{task}/math/next").json()["problem"]["topic"]
+                                           for _ in range(12)}
+    assert all(t.startswith("ph_") for t in topics), topics
+
+
+def test_math_task_never_mixes_in_physics(world):
+    _phys_task(world)
+    kid, task = world["kid"], world["task"]
+    for _ in range(12):
+        pid = kid.get(f"/me/tasks/{task}/math").json()["problem"]["id"]
+        kid.post(f"/me/tasks/{task}/math/answer", json={"answer": _answer("math8", pid)})
+    topics = {kid.post(f"/me/tasks/{task}/math/next").json()["problem"]["topic"] for _ in range(12)}
+    assert not any(t.startswith("ph_") for t in topics), topics
+    assert kid.get(f"/me/tasks/{task}/math").json()["tutor"] == "Математик"
+
+
+def test_physics_mistake_goes_to_the_physicist(world):
+    fake = install_fake_llm(app, [reply({"reply": "Переведи граммы в килограммы. Сколько это?", "done": False})])
+    kid, task = world["kid"], _phys_task(world)
+    pid = kid.get(f"/me/tasks/{task}/math").json()["problem"]["id"]
+    r = kid.post(f"/me/tasks/{task}/math/answer", json={"answer": _answer("phys8", pid, right=False)})
+    assert r.json()["status"] == "wrong"
+    msgs = kid.get(f"/me/tasks/{task}/messages").json()["messages"]
+    assert msgs[-1]["author"] == "agent" and msgs[-1]["agent_key"] == "phys"
+    prompt = fake.calls[0].user if hasattr(fake.calls[0], "user") else str(fake.calls[0])
+    assert "НЕ НАЗЫВАТЬ" in prompt and load_course("phys8").problem(pid).text in prompt
+
+
+def test_progress_and_heatmap_are_per_course(world):
+    kid, task, t = world["kid"], _phys_task(world), world["teacher"]
+    pid = kid.get(f"/me/tasks/{task}/math").json()["problem"]["id"]
+    kid.post(f"/me/tasks/{task}/math/answer", json={"answer": _answer("phys8", pid)})
+    phys = kid.get("/me/math/progress").json()["courses"][1]
+    assert phys["key"] == "phys8" and [x["n"] for x in phys["lessons"]] == [1]
+    assert sum(c["attempts"] for c in phys["lessons"][0]["topics"]) == 1
+    default = t.get("/group/math/heatmap").json()
+    assert default["course"] == "math8" and [c["subject"] for c in default["courses"]] == ["Математика", "Физика"]
+    heat = t.get("/group/math/heatmap?course=phys8").json()
+    assert len(heat["topics"]) == len(load_course("phys8").topics)
+    me = next(s for s in heat["students"] if s["id"] == world["kid_id"])
+    assert sum(c["attempts"] for c in me["cells"].values()) == 1
+    assert t.get("/group/math/heatmap?course=nope").status_code == 404
+    answers = t.get(f"/group/students/{world['kid_id']}/math/answers").json()
+    assert answers[0]["subject"] == "Физика" and answers[0]["right_answer"] == _answer("phys8", pid)
+
+
+def test_lesson_sections_and_content_per_course(world):
+    t = world["teacher"]
+    _phys_task(world)
+    assert [(c["key"], c["subject"]) for c in t.get("/lessons/courses").json()] == [("math8", "Математика"),
+                                                                                  ("phys8", "Физика")]
+    lesson = next(x for x in t.get("/lessons").json() if x["course"] == "phys8")
+    content = t.get(f"/lessons/{lesson['id']}/course").json()
+    assert content["subject"] == "Физика" and content["topics"][0]["key"].startswith("ph_")
+    assert t.post("/lessons/load-course", json={"course": "chess"}).status_code == 404

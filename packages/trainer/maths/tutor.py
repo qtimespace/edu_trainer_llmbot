@@ -1,4 +1,4 @@
-"""Ход тьютора «Математик» по заданию группы math.
+"""Ход тьютора курса («Математик», «Физик») по заданию школьной группы.
 
 Видит задачу, ответы ученика на неё, правильный ответ (с пометкой не называть), объяснение темы, серию по теме,
 черновик и переписку. Задание не закрывает никогда: это делает только тренажёр.
@@ -28,7 +28,7 @@ from trainer.tutor.engine import (
 from trainer.tutor.jobs import JobStore, LlmDeps
 from trainer.tutor.messages import MessageStore
 
-from .course import load_course
+from .lessons import course_of_task
 from .trainer import Trainer
 
 log = logging.getLogger(__name__)
@@ -81,15 +81,15 @@ def math_turn(deps: LlmDeps, task_id: str, student_id: str, job_id: str, problem
     try:
         task = tasks.get(task_id)
         student = GroupStore(engine).student(student_id)
-        group = GroupStore(engine).group_of(student_id)
-        agent = AgentStore(engine).get(AGENT)
+        course = course_of_task(engine, task)
+        agent = AgentStore(engine).get(course.agent if course else AGENT)
         left = remaining_usd(engine, student_id, student.budget_usd)
         if left < MIN_TURN_USD:
             messages.add(task_id, "system", NO_BUDGET)
             wait_student()
             ok = True
             return
-        trainer = Trainer(engine, load_course(group.course))
+        trainer = Trainer(engine, course)
         prompt = build_prompt(deps, task, trainer, messages.for_task(task_id), problem_id)
         try:
             resp = build_gateway(engine, deps.settings, student_id=student_id, providers=deps.providers).execute(

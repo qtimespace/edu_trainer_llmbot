@@ -67,8 +67,11 @@ def office(engine: Engine, only_student: str | None = None) -> dict:
     # куда смотрит вкладка ученика — только преподавателю (табличка кабинета)
     attention = presence.current(list(online)) if only_student is None else {}
     tutors = AgentStore(engine).list(kind="tutor", enabled_only=True)
-    math = group.subject == "math"  # у математики в комнате — Математик, у остальных групп — их команда
-    tutors = [a for a in tutors if (a.key == "math") == math]
+    math = group.subject == "math"  # у школьной группы в комнате — тьюторы её курсов, у остальных — их команда
+    from trainer.maths.course import load_course
+    from trainer.maths.lessons import COURSE_AGENTS, group_courses
+    own = {load_course(k).agent for k in group_courses(group)}
+    tutors = [a for a in tutors if (a.key in own if math else a.key not in COURSE_AGENTS)]
     flow = MATH_FLOW if math else FlowStore(engine).get()
     rooms = []
     for seat in range(1, group.size + 1):

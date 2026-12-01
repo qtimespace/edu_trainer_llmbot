@@ -5,7 +5,7 @@ import { useState } from "react";
 import { Badge, Button, Card, Empty, ErrorBox, Field, Input, Loading, PageTitle, Textarea } from "@/components/ui";
 import { api } from "@/lib/api";
 import { useApi } from "@/lib/hooks";
-import type { Lesson } from "@/lib/lessons";
+import { type CourseInfo, type Lesson, lessonSections } from "@/lib/lessons";
 
 export default function LessonsPage() {
   const router = useRouter();
@@ -13,6 +13,7 @@ export default function LessonsPage() {
   const groupApi = useApi<{ group: { name: string; subject?: string } | null }>("/group");
   const group = groupApi.data?.group;
   const math = group?.subject === "math";
+  const courses = useApi<CourseInfo[]>("/lessons/courses");
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [err, setErr] = useState<Error | null>(null);
@@ -20,22 +21,25 @@ export default function LessonsPage() {
   return (
     <>
       <PageTitle actions={<a href="#new"><Button variant="secondary">+ Новый урок</Button></a>}>Уроки{group ? ` · группа «${group.name}»` : ""}</PageTitle>
-      {math && <Card className="mb-4" title="Программа курса">
-        <p className="mb-2 text-sm text-zinc-600 dark:text-zinc-400">«Математика. 8 класс · повторение 7 класса»: 12 уроков с
-          объяснениями и задачами. Уроки с пометкой «проверить» написал методист — просмотрите их перед одобрением.</p>
-        <Button onClick={() => api<{ added: number }>("/lessons/load-course", { method: "POST" })
-          .then(() => { setErr(null); reload(); }, setErr)}>Загрузить программу курса</Button>
-      </Card>}
-      <Card className="mb-4">
-        {data.length === 0 && <Empty>Уроков пока нет</Empty>}
-        <ol className="space-y-1">
-          {data.map((l) => <li key={l.id}><Link className="text-indigo-600 hover:underline" href={`/lessons/${l.id}`}>
-            {l.position}. {l.title}</Link>{" "}
-            {l.prep_status === "running" && <Badge tone="blue">готовятся задания</Badge>}
-            {l.prep_status === "failed" && <Badge tone="red">ошибка подготовки</Badge>}
-            {l.review && <Badge tone="yellow">проверить</Badge>}</li>)}
-        </ol>
-      </Card>
+      <ErrorBox error={err} />
+      {data.length === 0 && !math && <Card className="mb-4"><Empty>Уроков пока нет</Empty></Card>}
+      {lessonSections(data, math ? courses.data ?? [] : []).map((s) => (
+        <Card key={s.key} className="mb-4" title={s.subject}>
+          {s.course && <div className="mb-2 flex flex-wrap items-center gap-2 text-sm text-zinc-600 dark:text-zinc-400">
+            <span>«{s.course.title}»: {s.course.lessons} уроков с объяснениями и задачами. Уроки с пометкой
+              «проверить» написал методист — просмотрите их перед одобрением.</span>
+            {s.lessons.length < s.course.lessons && <Button variant="secondary" onClick={() => api<{ added: number }>(
+              "/lessons/load-course", { method: "POST", body: { course: s.key } })
+              .then(() => { setErr(null); reload(); }, setErr)}>Загрузить программу</Button>}
+          </div>}
+          <ol className="space-y-1">
+            {s.lessons.map((l) => <li key={l.id}><Link className="text-indigo-600 hover:underline" href={`/lessons/${l.id}`}>
+              {l.course ? "" : `${l.position}. `}{l.title}</Link>{" "}
+              {l.prep_status === "running" && <Badge tone="blue">готовятся задания</Badge>}
+              {l.prep_status === "failed" && <Badge tone="red">ошибка подготовки</Badge>}
+              {l.review && <Badge tone="yellow">проверить</Badge>}</li>)}
+          </ol>
+        </Card>))}
       <Card title="Новый урок" id="new">
         <ErrorBox error={err} />
         <Field label="Тема"><Input value={title} onChange={(e) => setTitle(e.target.value)}

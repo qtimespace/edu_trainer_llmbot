@@ -1,4 +1,5 @@
 {
+ "agent": "math",
  "key": "math8",
  "lessons": [
   {
@@ -35788,6 +35789,7 @@
    "topic": "l11_corresponding"
   }
  ],
+ "subject": "Математика",
  "title": "Математика. 8 класс · повторение 7 класса",
  "topics": {
   "l10_angle_sum": {

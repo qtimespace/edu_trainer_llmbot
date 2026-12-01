@@ -82,11 +82,27 @@ def parse_number(s: str) -> sympy.Rational | None:
     return value
 
 
+_LAT_UNIT = str.maketrans("aceopxykmt", "асеорхукмт")  # «м/c» с латинской c — та же единица
+_NUM_TAIL = re.compile(r"^([-+]?\d(?:[\d.,/ ]*\d)?)\s*(\D.*)?$")
+
+
+def _unit_key(s: str) -> str:
+    return re.sub(r"[\s.]", "", s.lower().replace("ё", "е")).translate(_LAT_UNIT)
+
+
+class ForeignUnit(Exception):
+    """После числа — единица не из задачи («500 г», когда ответ нужен в кг)."""
+
+
 def _strip_units(raw: str, units: list[str]) -> str:
     s = re.sub(r"^\s*[a-zа-яё]\s*=\s*", "", _norm(raw), flags=re.IGNORECASE)
-    for unit in sorted(units + ["°"], key=len, reverse=True):
-        if s.lower().endswith(unit.lower()):
-            s = s[: -len(unit)].strip()
+    m = _NUM_TAIL.match(s.strip())
+    if m is None or not m[2]:
+        return s
+    if _unit_key(m[2]) in {_unit_key(u) for u in units + ["°"]}:
+        return m[1]
+    if units and re.search(r"[a-zа-яё]", m[2], flags=re.IGNORECASE):
+        raise ForeignUnit(m[2].strip())
     return s
 
 
@@ -136,7 +152,12 @@ def _not_simplified(raw: str, want: sympy.Expr, variables: list[str]) -> bool:
 
 
 def _check_number(a: Answer, raw: str) -> Verdict:
-    got, want = parse_number(_strip_units(raw, a.units)), parse_number(a.value)
+    try:
+        stripped = _strip_units(raw, a.units)
+    except ForeignUnit as e:  # не «неверно»: число может быть верным в других единицах — просим перевести
+        return Verdict("unclear", f"Ответ нужен в {a.units[0]}, а у тебя — в «{e}»: переведи в {a.units[0]} и "
+                                  "запиши число.")
+    got, want = parse_number(stripped), parse_number(a.value)
     if got is None:
         return Verdict("unclear", UNCLEAR_HINT)
     return Verdict("right" if got == want else "wrong")

@@ -21,8 +21,8 @@ export default function TaskPage({ params }: { params: Promise<{ id: string }> }
   const [error, setError] = useState<Error | null>(null);
   if (!task.data) return <><ErrorBox error={task.error} /><Loading /></>;
   const agentName = office.data?.rooms[0]?.agents.find((a) => a.key === task.data!.agent_key)?.name
-    ?? (task.data.agent_key === "math" ? "Математик" : "Агент");
-  if (office.data?.subject === "math" || task.data.agent_key === "math") return (
+    ?? ({ math: "Математик", phys: "Физик" } as Record<string, string>)[task.data.agent_key] ?? "Агент";
+  if (office.data?.subject === "math" || ["math", "phys"].includes(task.data.agent_key)) return (
     <>
       <div className="mb-3">
         <Link href="/room" className="text-xs text-indigo-600 hover:underline">← к заданиям</Link>

@@ -70,6 +70,8 @@ class CourseLesson(BaseModel):
 class Course(BaseModel):
     key: str
     title: str
+    subject: str = "Математика"  # предмет — раздел уроков, карты и «Моих тем»
+    agent: str = "math"  # тьютор курса: math — Математик, phys — Физик
     lessons: list[CourseLesson]
     topics: dict[str, Topic]
     problems: list[Problem]

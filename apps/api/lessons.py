@@ -11,7 +11,13 @@ from trainer.classroom.groups import GroupStore
 from trainer.curriculum.lessons import LessonStore
 from trainer.curriculum.methodist import prepare_lesson
 from trainer.curriculum.tasks import Check, TaskStore
-from trainer.maths.lessons import is_review, load_course_lessons, prepare_math_lesson
+from trainer.maths.lessons import (
+    course_of_lesson,
+    group_courses,
+    is_review,
+    load_course_lessons,
+    prepare_math_lesson,
+)
 from trainer.settings import Settings
 from trainer.tutor.jobs import LlmDeps
 
@@ -49,19 +55,26 @@ def _lesson_or_404(engine: Engine, lesson_id: str):
 @router.get("/lessons")
 def list_lessons(engine: Engine = Depends(engine_dep)) -> list[dict]:
     group = GroupStore(engine).current()
-    return [{**asdict(x), "review": is_review(group, x)} for x in LessonStore(engine).list()]
+    return [{**asdict(x), "review": is_review(engine, x)} for x in LessonStore(engine).list()]
+
+
+@router.get("/lessons/courses")
+def lesson_courses(engine: Engine = Depends(engine_dep)) -> list[dict]:
+    """Курсы активной группы (разделы «Уроков»): предмет, название, сколько уроков в программе."""
+    from trainer.maths.course import load_course
+    out = []
+    for key in group_courses(GroupStore(engine).current()):
+        course = load_course(key)
+        out.append({"key": key, "subject": course.subject, "title": course.title, "lessons": len(course.lessons)})
+    return out
 
 
 @router.get("/lessons/{lesson_id}/course")
 def lesson_content(lesson_id: str, engine: Engine = Depends(engine_dep)) -> dict:
     """Содержание урока курса для преподавателя: темы, объяснения с чертежами, банк задач с правильными ответами."""
-    from trainer.maths.course import load_course
     lesson = _lesson_or_404(engine, lesson_id)
-    group = next((g for g in GroupStore(engine).groups() if g.id == lesson.group_id), None)
-    if lesson.course_lesson is None or group is None or not group.course:
-        raise HTTPException(status_code=404, detail="урок не из курса")
-    course = load_course(group.course)
-    cl = course.lesson(lesson.course_lesson)
+    course = course_of_lesson(engine, lesson)
+    cl = course.lesson(lesson.course_lesson) if course else None
     if cl is None:
         raise HTTPException(status_code=404, detail="урок не из курса")
     topics = []
@@ -74,16 +87,24 @@ def lesson_content(lesson_id: str, engine: Engine = Depends(engine_dep)) -> dict
                        "problems": [{"id": p.id, "text": p.text, "answer": p.answer.value, "choices": p.answer.choices,
                                      "kind": p.answer.kind, "source": p.source,
                                      "figure": p.figure.model_dump() if p.figure else None} for p in problems]})
-    return {"n": cl.n, "title": cl.title, "goal": cl.goal, "review": cl.review, "final": cl.final, "topics": topics}
+    return {"n": cl.n, "title": cl.title, "goal": cl.goal, "review": cl.review, "final": cl.final, "topics": topics,
+            "subject": course.subject, "course": course.key}
+
+
+class LoadCourseBody(BaseModel):
+    course: str | None = Field(default=None, max_length=32)
 
 
 @router.post("/lessons/load-course")
-def load_course(engine: Engine = Depends(engine_dep)) -> dict:
-    """Программа курса группы math — уроками (уже загруженные не повторяются)."""
+def load_course(body: LoadCourseBody | None = None, engine: Engine = Depends(engine_dep)) -> dict:
+    """Программа курса школьной группы — уроками (уже загруженные не повторяются). Без курса — первый курс группы."""
     group = GroupStore(engine).current()
-    if group is None or group.subject != "math" or not group.course:
-        raise HTTPException(status_code=409, detail="программа курса есть только у математической группы")
-    return {"added": load_course_lessons(engine, group)}
+    if not group_courses(group):
+        raise HTTPException(status_code=409, detail="программа курса есть только у школьной группы")
+    try:
+        return {"added": load_course_lessons(engine, group, body.course if body else None)}
+    except ValueError as e:
+        raise HTTPException(status_code=404, detail=str(e)) from e
 
 
 @router.post("/lessons")

@@ -58,7 +58,8 @@ def _prompt(lesson: Lesson, student: Student, tutors: list[dict]) -> str:
 def _prepare_one(deps: LlmDeps, lesson: Lesson, student: Student) -> None:
     agents = AgentStore(deps.engine)
     methodist = next(iter(agents.list(kind="methodist", enabled_only=True)), None)
-    tutors = [t for t in agents.list(kind="tutor", enabled_only=True) if t.key != "math"]  # Математик — для курса math
+    from trainer.maths.lessons import COURSE_AGENTS  # Математик и Физик — тьюторы курсов, не заданий методиста
+    tutors = [t for t in agents.list(kind="tutor", enabled_only=True) if t.key not in COURSE_AGENTS]
     if methodist is None or not tutors:
         raise ValueError("нужен включённый методист и хотя бы один тьютор")
     gateway = build_gateway(deps.engine, deps.settings, student_id=None, providers=deps.providers)

@@ -1,18 +1,23 @@
 "use client";
-import { Card, Empty, ErrorBox, Loading, Table } from "@/components/ui";
+import { useState } from "react";
+import { Button, Card, Empty, ErrorBox, Loading, Table } from "@/components/ui";
 import { useApi } from "@/lib/hooks";
 import { type Heatmap as HeatmapData, heatColor, type MathAnswer, needText, type TopicCell } from "@/lib/maths";
 
 const cellTitle = (title: string, c: TopicCell | undefined, need: number) =>
   c ? `${title}: верно ${c.right} из ${c.attempts}, серия ${c.streak} — ${needText(c.streak, need, c.mastered)}` : `${title}: не встречалась`;
 
-// Тепловая карта группы math: ученики × темы курса (столбцы сгруппированы по урокам).
+// Тепловая карта школьной группы: ученики × темы курса (столбцы сгруппированы по урокам), предмет — переключателем.
 export function GroupHeatmap() {
-  const { data, error } = useApi<HeatmapData>("/group/math/heatmap", { pollMs: 10000 });
+  const [course, setCourse] = useState<string | null>(null);
+  const { data, error } = useApi<HeatmapData>(`/group/math/heatmap${course ? `?course=${course}` : ""}`, { pollMs: 10000 });
   if (!data) return <><ErrorBox error={error} /><Loading /></>;
   const lessons = [...new Set(data.topics.map((t) => t.lesson))];
+  const courses = data.courses ?? [];
   return (
-    <Card title="Тепловая карта по темам" className="mt-4">
+    <Card title="Тепловая карта по темам" className="mt-4" actions={courses.length > 1 && <div className="flex gap-1">
+      {courses.map((c) => <Button key={c.key} variant={c.key === data.course ? "primary" : "ghost"}
+        onClick={() => setCourse(c.key)}>{c.subject}</Button>)}</div>}>
       <p className="mb-2 text-xs text-zinc-500">Серый — тема не встречалась, красный → зелёный — доля верных в последних
         ответах, ярко-зелёный — освоена ({data.need} верных подряд). Наведите на клетку — подробности.</p>
       <div className="overflow-x-auto">

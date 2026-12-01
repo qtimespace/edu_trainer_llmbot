@@ -57,7 +57,9 @@ class Trainer:
     # ── уроки и темы ─────────────────────────────────────────────────────────────────────────────────────────────
     def lesson(self, task) -> CourseLesson | None:
         lesson = LessonStore(self._engine).get(task.lesson_id)
-        return self.course.lesson(lesson.course_lesson) if lesson and lesson.course_lesson else None
+        if lesson is None or not lesson.course_lesson or lesson.course not in (None, self.course.key):
+            return None  # урок другого курса группы (физика у Математика) — не наш
+        return self.course.lesson(lesson.course_lesson)
 
     def lesson_topics(self, task) -> list[str]:
         lesson = self.lesson(task)
@@ -70,7 +72,9 @@ class Trainer:
             return [r.n for r in c.execute(text("""SELECT DISTINCT l.course_lesson AS n FROM tasks t
                                                      JOIN lessons l ON l.id = t.lesson_id
                                                     WHERE t.student_id = CAST(:s AS uuid) AND t.status <> 'draft'
-                                                      AND l.course_lesson IS NOT NULL"""), {"s": student_id})]
+                                                      AND l.course_lesson IS NOT NULL
+                                                      AND (l.course IS NULL OR l.course = :c)"""),
+                                           {"s": student_id, "c": self.course.key})]
 
     def _need(self, student_id: str) -> int:
         group = GroupStore(self._engine).group_of(student_id)

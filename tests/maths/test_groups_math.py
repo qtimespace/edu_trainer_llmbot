@@ -20,6 +20,7 @@ def teacher(api):
 def test_math_group_is_created_with_course(engine):
     g = GroupStore(engine).create("Математика", 3, subject="math")
     assert (g.subject, g.course, g.mastery_streak) == ("math", "math8", 10)
+    assert g.courses == ("math8", "phys8")  # школьные предметы: математика и физика
 
 
 def test_existing_style_group_is_it(engine):

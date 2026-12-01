@@ -13,7 +13,7 @@ from trainer.accounts.store import AccountStore
 
 MIN_SIZE, MAX_SIZE = 2, 5
 SUBJECTS = ("it", "math")
-DEFAULT_COURSE = {"math": "math8"}
+DEFAULT_COURSES = {"math": ("math8", "phys8")}  # школьные предметы: математика и физика
 HOME_SLOTS = 10  # домов на сервере: deploy.sh (HOME_SLOTS) и тома API в docker-compose.yml — столько же
 # учебный пароль ssh-урока: три простых слова — ребёнку легко набрать
 _WORDS = ("kot", "les", "dom", "mir", "sok", "nos", "luk", "mak", "rak", "dub", "pol", "sol", "gol", "ris", "tok",
@@ -38,12 +38,13 @@ class Group:
     name: str
     size: int
     subject: str = "it"  # it — Linux и программирование (песочница), math — курс с тренажёром задач, без песочницы
-    course: str | None = None
+    course: str | None = None  # первый курс группы (как было до нескольких курсов)
     mastery_streak: int = 10
+    courses: tuple[str, ...] = ()  # курсы группы math: у каждого свои уроки, тьютор и тепловая карта
 
 
 def _group(r) -> Group:
-    return Group(str(r.id), r.name, r.size, r.subject, r.course, r.mastery_streak)
+    return Group(str(r.id), r.name, r.size, r.subject, r.course, r.mastery_streak, tuple(r.courses or ()))
 
 
 @dataclass(frozen=True)
@@ -113,14 +114,15 @@ class GroupStore:
         return _group(r) if r else None
 
     def create(self, name: str, size: int, subject: str = "it", course: str | None = None) -> Group:
-        """Новая группа сразу становится активной. У группы math по умолчанию — курс math8."""
+        """Новая группа сразу становится активной. У группы math по умолчанию — курсы math8 и phys8."""
         if subject not in SUBJECTS:
             raise ValueError(f"неизвестная тематика {subject!r}")
-        course = course or DEFAULT_COURSE.get(subject)
+        courses = [course] if course else list(DEFAULT_COURSES.get(subject, ()))
         with self._engine.begin() as c:
-            r = c.execute(text("""INSERT INTO groups (name, size, active_at, subject, course)
-                                  VALUES (:n, :s, clock_timestamp(), :subj, :c) RETURNING *"""),
-                          {"n": name, "s": size, "subj": subject, "c": course}).first()
+            r = c.execute(text("""INSERT INTO groups (name, size, active_at, subject, course, courses)
+                                  VALUES (:n, :s, clock_timestamp(), :subj, :c, :cs) RETURNING *"""),
+                          {"n": name, "s": size, "subj": subject, "c": courses[0] if courses else None,
+                           "cs": courses}).first()
         return _group(r)
 
     def resize(self, size: int, name: str | None = None) -> Group:

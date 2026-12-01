@@ -138,3 +138,27 @@ def test_builtin_names_are_not_reachable():
     a = Answer(kind="expr", value="p*o*w", vars=["p", "o", "w"])
     assert check(a, "pow").status == "right"
     assert check(a, "pow(9,9)").status in ("wrong", "unclear")
+
+
+SPEED = Answer(kind="number", value="12", units=["м/с", "метров в секунду"])
+
+
+@pytest.mark.parametrize("raw", ["12", "12 м/с", "12м/с", "12 м / с", "12 М/С", "v = 12 м/с", "12 метров в секунду",
+                                 "12 м/c"])
+def test_physics_answer_with_units_is_accepted(raw):
+    assert check(SPEED, raw).status == "right"
+
+
+def test_wrong_number_with_right_units_is_wrong():
+    assert check(SPEED, "15 м/с").status == "wrong"
+
+
+@pytest.mark.parametrize("raw,unit", [("500 г", "кг"), ("43,2 км/ч", "м/с")])
+def test_answer_in_other_units_asks_to_convert_and_is_not_counted(raw, unit):
+    a = Answer(kind="number", value="0,5", units=["кг"]) if unit == "кг" else SPEED
+    verdict = check(a, raw)
+    assert verdict.status == "unclear" and unit in verdict.hint and "перевед" in verdict.hint
+
+
+def test_negative_optical_power():
+    assert check(Answer(kind="number", value="-2", units=["дптр"]), "−2 дптр").status == "right"

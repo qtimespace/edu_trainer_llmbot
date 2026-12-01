@@ -22,7 +22,7 @@ describe("texts", () => {
   });
   it("names the verdict, using the server hint for form and unclear", () => {
     expect(verdictText("right", "")).toBe("Верно!");
-    expect(verdictText("wrong", "")).toBe("Неверно — разберём с Математиком.");
+    expect(verdictText("wrong", "")).toBe("Неверно — разберём ошибку в чате.");
     expect(verdictText("form", "упрости до конца")).toBe("упрости до конца");
     expect(verdictText("unclear", "запиши иначе")).toBe("запиши иначе");
   });

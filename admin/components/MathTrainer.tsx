@@ -6,7 +6,7 @@ import { api } from "@/lib/api";
 import { useApi } from "@/lib/hooks";
 import { type AnswerResult, heatColor, LETTERS, type MathTask, needText, verdictText } from "@/lib/maths";
 
-// Экран задания группы math: темы урока с освоением, объяснение, задача, ответ (сверяет программа), черновик.
+// Экран задания школьной группы (математика, физика): темы урока с освоением, объяснение, задача, ответ (сверяет программа), черновик.
 export function MathTrainer({ taskId, onChange }: { taskId: string; onChange?: () => void }) {
   const { data, error, reload, setData } = useApi<MathTask>(`/me/tasks/${taskId}/math`);
   const [answer, setAnswer] = useState("");
@@ -24,6 +24,7 @@ export function MathTrainer({ taskId, onChange }: { taskId: string; onChange?: (
 
   if (!data) return <><ErrorBox error={error} /><Loading /></>;
   const p = data.problem;
+  const tutor = data.tutor ?? "Наставник";
 
   const send = async (value: string) => {
     if (!value.trim()) return;
@@ -106,12 +107,13 @@ export function MathTrainer({ taskId, onChange }: { taskId: string; onChange?: (
         )}
         {result?.status === "wrong" && <Button variant="secondary" className="mt-3" onClick={next}>Следующая задача</Button>}
         <p className="mt-2 text-xs text-zinc-500">Дроби — через «/» (5/6), десятичные — через запятую (2,5), степень — через «^» (a^2).
-          Ошибся — Математик в чате объяснит, где ошибка; можно ответить на ту же задачу ещё раз.</p>
+          {data.subject === "Физика" && " Ответ — числом в единицах из задачи: 12 или 12 м/с."}
+          {` Ошибся — ${tutor} в чате объяснит, где ошибка; можно ответить на ту же задачу ещё раз.`}</p>
       </Card>
 
       <Card title="Черновик">
         <Textarea rows={4} className="font-sans text-sm" value={scratch ?? ""} onChange={(e) => onScratch(e.target.value)}
-          placeholder="Здесь можно рассуждать и считать — это не проверяется. Математик видит черновик, когда помогает." />
+          placeholder={`Здесь можно рассуждать и считать — это не проверяется. ${tutor} видит черновик, когда помогает.`} />
       </Card>
     </div>
   );

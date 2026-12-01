@@ -109,13 +109,13 @@ def test_math_agent_seeded(engine):
     assert "Linux" not in agent.system_prompt
 
 
-def test_math_office_has_only_the_mathematician(teacher, api):
+def test_school_office_has_the_tutors_of_its_courses(teacher, api):
     from trainer.classroom.presence import PresenceStore
     kid, task = _approved_task(teacher)
     PresenceStore(api).ping(kid["id"])
     office = teacher.get("/office").json()
     assert office["subject"] == "math"
-    assert [a["key"] for a in office["rooms"][0]["agents"]] == ["math"]
+    assert sorted(a["key"] for a in office["rooms"][0]["agents"]) == ["math", "phys"]
 
 
 def test_teacher_sees_lesson_content_with_answers(teacher):

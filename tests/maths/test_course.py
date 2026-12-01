@@ -127,3 +127,30 @@ def test_all_part1_lessons_have_topics():
 def test_draft_lesson_without_topics_is_an_error():
     lessons = [{"n": 1, "title": "У", "topics": ["a"]}, {"n": 2, "title": "Пусто", "review": True, "draft": True}]
     assert any("урок 2" in e for e in validate(_course(lessons=lessons)))
+
+
+# ── физика (Пёрышкин): 30 уроков в 4 частях, все — «проверить» ─────────────────────────────────────────────────────
+def test_phys8_is_valid_and_has_its_own_tutor():
+    c = load_course("phys8")
+    assert validate(c) == []
+    assert (c.subject, c.agent) == ("Физика", "phys")
+    assert all(key.startswith("ph_") for key in c.topics)
+    assert not set(c.topics) & set(load_course("math8").topics)
+
+
+def test_phys8_lessons_by_parts():
+    c = load_course("phys8")
+    assert [lesson.n for lesson in c.lessons] == list(range(1, 31))
+    assert {lesson.part for lesson in c.lessons} == {1, 2, 3, 4}
+    finals = [lesson.n for lesson in c.lessons if lesson.final]
+    assert finals == [8, 17, 25, 30]
+    for lesson in c.lessons:
+        assert lesson.review, lesson.n
+        assert lesson.final or lesson.topics, lesson.n
+
+
+def test_phys8_build_is_reproducible(tmp_path):
+    out = tmp_path / "phys8.json"
+    subprocess.run([sys.executable, str(ROOT / "content" / "phys8" / "build.py"), str(out)], check=True)
+    assert json.loads(out.read_text(encoding="utf-8")) == json.loads(
+        (COURSES / "phys8.json").read_text(encoding="utf-8"))
