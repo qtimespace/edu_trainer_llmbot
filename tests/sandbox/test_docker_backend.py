@@ -206,11 +206,13 @@ def test_tmux_keys_do_not_escape_the_lobby_gate(box):
     backend, name = box
     tty = backend.attach_tty(name, "lobby")
     time.sleep(1)
-    tty.write(b"\x02:new-window 'touch /home/lobby/esc1'\r")
-    time.sleep(0.5)
-    tty.write(b"\x02c")
-    time.sleep(0.5)
-    tty.write(b"touch /home/lobby/esc2\r")
+
+    def keys(*parts: bytes) -> None:  # по одной, как руками: быстрый поток tmux считает вставкой и сочетания не ловит
+        for part in parts:
+            tty.write(part)
+            time.sleep(0.3)
+    keys(b"\x02", b":", b"new-window 'touch /home/lobby/esc1'", b"\r")
+    keys(b"\x02", b"c", b"touch /home/lobby/esc2\r")
     screen = _screen(tty, 1.5)
     tty.close()
     files = backend.exec(name, ["ls", "/home/lobby"], user="root", timeout_s=10).output
