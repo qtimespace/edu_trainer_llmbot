@@ -5,7 +5,7 @@ from trainer.accounts.store import AccountStore
 from trainer.classroom.groups import GroupStore
 from trainer.curriculum.tasks import Check
 from trainer.sandbox.backend import ExecResult, FakeBackend
-from trainer.sandbox.checks import recent_history, run_checks
+from trainer.sandbox.checks import CheckResult, checked_files, recent_history, run_checks
 from trainer.sandbox.manager import SandboxManager
 
 
@@ -57,3 +57,26 @@ def test_history_merges_lobby_and_student(kid):
         return ExecResult(0, files.get(cmd[-1], ""))
     lines = recent_history(SandboxManager(FakeBackend(handler), engine), sid, limit=3)
     assert lines == ["student$ ls", "student$ mkdir Temp", "lobby$ exit"]
+
+
+def test_checked_files_reads_files_of_failed_checks_only(kid):
+    """Пути берутся из команд не прошедших проверок (~/… и /home/student/…), регулярка grep путём не считается;
+    папка или отсутствующий файл — пропуск; не больше трёх файлов."""
+    engine, sid = kid
+    files = {'"$HOME"/site/index.html': "<h1>Hi</h1>", '"$HOME"/site-maket/cabinet.html': '<a href="index.html"></a>',
+             '"$HOME"/b.txt': "b", '"$HOME"/c.txt': "c"}
+
+    def handler(name, cmd, user):
+        target = cmd[-1].split(" && ")[0].removeprefix("test -f ")
+        return ExecResult(0, files[target]) if target in files else ExecResult(1, "")
+    checks = [Check(cmd="test -s /home/student/site/index.html && grep -Eiq '<main([[:space:]>])' /home/student/site/index.html",
+                    about="main"),
+              Check(cmd=r"""grep -Eiq '<a[[:space:]][^>]*href="index\.html"[^>]*>[^<]+' ~/site-maket/cabinet.html""",
+                    about="a"),
+              Check(cmd="test -d ~/Temp", about="папка"),
+              Check(cmd="test -f ~/ok.txt", about="прошла"),
+              Check(cmd="cat ~/b.txt ~/c.txt", about="ещё два")]
+    results = [CheckResult(c.cmd, c.about, c.about == "прошла", "") for c in checks]
+    got = checked_files(SandboxManager(FakeBackend(handler), engine), sid, checks, results)
+    assert got == [("~/site/index.html", "<h1>Hi</h1>"), ("~/site-maket/cabinet.html", '<a href="index.html"></a>')]
+    assert all("ok.txt" not in p for p, _ in got)

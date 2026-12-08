@@ -80,6 +80,24 @@ def test_tutor_sees_the_files_in_the_sandbox_and_tells_to_tidy_up(world):
     assert "прибраться" in user and "nano" in user
 
 
+def test_tutor_sees_the_file_of_a_failed_check(world):
+    """Проверка не прошла — тьютор видит сам проверяемый файл: по одному ✗ пустой текст ссылки не угадать
+    (тьютор трижды гадал про кавычки и опечатки). Файлы прошедших проверок не показываются, команды — тоже."""
+    import apps.api.sandbox as sandbox_api
+    engine, kid, kids, ids, passing = world
+    passing["test -f ~/Temp/test.py"] = False
+    backend = sandbox_api.BACKENDS["fake"]
+    inner = backend.handler
+    backend.handler = lambda name, cmd, user: (ExecResult(0, '<a href="index.html"></a>\n')
+                                               if "head -c" in cmd[-1] and "Temp/test.py" in cmd[-1]
+                                               else inner(name, cmd, user))
+    fake = install_fake_llm(app, [reply({"reply": "У ссылки нет текста", "done": False})])
+    kid.post(f"/me/tasks/{ids[0]}/start")
+    user = fake.calls[0].user
+    assert '--- ~/Temp/test.py\n<a href="index.html"></a>' in user
+    assert "--- ~/Tmp" not in user and "test -f" not in user
+
+
 def test_done_only_when_all_checks_pass(world):
     engine, kid, kids, ids, passing = world
     passing["test ! -d ~/Tmp"] = False

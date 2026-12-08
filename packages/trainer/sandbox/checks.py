@@ -1,5 +1,7 @@
 """Проверка задания в песочнице: проверочные команды методиста и история команд ученика."""
 import logging
+import re
+import shlex
 from dataclasses import dataclass
 
 from trainer.curriculum.tasks import Check
@@ -58,6 +60,37 @@ def run_checks(manager: SandboxManager, student_id: str, checks: list[Check]) ->
             output = r.output[:OUTPUT_LIMIT]
         results.append(CheckResult(check.cmd, check.about, r.exit_code == 0, output))
     return results
+
+
+CHECKED_FILES, CHECKED_BYTES = 3, 3000
+_CHECKED_PATH = re.compile(r"(?:~|/home/student)/[\w./-]*\w")
+
+
+def checked_files(manager: SandboxManager, student_id: str, checks: list[Check],
+                  results: list[CheckResult]) -> list[tuple[str, str]]:
+    """Начало файлов, которые смотрят не прошедшие проверки: (путь ~/…, текст). По одному ✗ тьютор не видит, что
+    не так внутри файла (пустой текст ссылки, тег не там) — и гадает. Читается от имени ученика: только его файлы;
+    нет файла или это папка — пропуск. Сами команды проверок в ответ не попадают."""
+    paths: list[str] = []
+    for check, result in zip(checks, results):
+        if result.passed:
+            continue
+        for p in _CHECKED_PATH.findall(check.cmd):
+            p = p if p.startswith("~/") else "~/" + p[len("/home/student/"):]
+            if p not in paths:
+                paths.append(p)
+    out = []
+    for p in paths[:CHECKED_FILES]:
+        target = '"$HOME"/' + shlex.quote(p[2:])
+        try:
+            r = manager.exec_as_student(student_id, f"test -f {target} && head -c {CHECKED_BYTES} -- {target}",
+                                        timeout_s=5)
+        except Exception as e:  # noqa: BLE001
+            log.warning("файл %s не прочитан: %s", p, e)
+            continue
+        if r.exit_code == 0:
+            out.append((p, r.output))
+    return out
 
 
 def _parse(user: str, raw: str) -> list[tuple[int, str, str]]:
